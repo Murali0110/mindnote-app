@@ -65,8 +65,47 @@ class OnboardingPage extends StatelessWidget {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  List<String> notes = [];
+
+  void _addNote() {
+    TextEditingController controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('New Note'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'Type your note...'),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (controller.text.isNotEmpty) {
+                setState(() {
+                  notes.add(controller.text);
+                });
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,15 +114,36 @@ class HomePage extends StatelessWidget {
         title: const Text('Mindnote'),
         backgroundColor: const Color(0xFF7FA58B),
       ),
-      body: const Center(
-        child: Text(
-          'Welcome to Mindnote Home!',
-          style: TextStyle(fontSize: 20),
-        ),
-      ),
+      body: notes.isEmpty
+          ? const Center(
+              child: Text(
+                'No notes yet.\nTap + to add one!',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, color: Colors.grey),
+              ),
+            )
+          : ListView.builder(
+              itemCount: notes.length,
+              itemBuilder: (context, index) {
+                return Card(
+                  margin: const EdgeInsets.all(10),
+                  child: ListTile(
+                    title: Text(notes[index]),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () {
+                        setState(() {
+                          notes.removeAt(index);
+                        });
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
       floatingActionButton: FloatingActionButton(
         backgroundColor: const Color(0xFF7FA58B),
-        onPressed: () {},
+        onPressed: _addNote,
         child: const Icon(Icons.add),
       ),
     );
