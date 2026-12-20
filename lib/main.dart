@@ -17,8 +17,21 @@ import 'screens/home/note_detail_screen.dart';
 import 'screens/home/search_screen.dart';
 import 'screens/home/settings_screen.dart';
 import 'screens/home/reminders_screen.dart';
+import 'screens/overlay/overlay_mini_screen.dart';
+
+// OVERLAY ENTRY - Bubble click panna idhu dhaan run aagum
+@pragma("vm:entry-point")
+void overlayMain() {
+  runApp(
+    const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: OverlayMiniScreen(),
+    ),
+  );
+}
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MindnoteApp());
 }
 
@@ -34,7 +47,6 @@ class MindnoteApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Mindnote',
-
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Roboto',
@@ -45,7 +57,6 @@ class MindnoteApp extends StatelessWidget {
           primary: purple,
           surface: Colors.white,
         ),
-
         appBarTheme: const AppBarTheme(
           backgroundColor: background,
           foregroundColor: darkText,
@@ -53,7 +64,6 @@ class MindnoteApp extends StatelessWidget {
           centerTitle: false,
           surfaceTintColor: Colors.transparent,
         ),
-
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
@@ -74,12 +84,10 @@ class MindnoteApp extends StatelessWidget {
             borderSide: const BorderSide(color: purple, width: 1.5),
           ),
         ),
-
         floatingActionButtonTheme: const FloatingActionButtonThemeData(
           backgroundColor: purple,
           foregroundColor: Colors.white,
         ),
-
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           backgroundColor: Colors.white,
           selectedItemColor: purple,
@@ -88,27 +96,21 @@ class MindnoteApp extends StatelessWidget {
           elevation: 10,
         ),
       ),
-
       initialRoute: '/',
-
       routes: {
         '/': (context) => const SplashScreen(),
-
         '/onboarding1': (context) => const Onboarding1Screen(),
         '/onboarding2': (context) => const Onboarding2Screen(),
         '/onboarding3': (context) => const Onboarding3Screen(),
-
         '/login': (context) => const LoginScreen(),
         '/signup': (context) => const SignupScreen(),
         '/forgot-password': (context) => const ForgotPasswordScreen(),
-
         '/home': (context) => const HomeScreen(),
         '/favorites': (context) => const FavoritesScreen(),
         '/folders': (context) => const FoldersScreen(),
         '/calendar': (context) => const CalendarScreen(),
         '/profile': (context) => const ProfileScreen(),
         '/reminders': (context) => const RemindersScreen(),
-
         '/create_note': (context) => const CreateNoteScreen(),
         '/note_detail': (context) => const NoteDetailScreen(),
         '/search': (context) => const SearchScreen(),

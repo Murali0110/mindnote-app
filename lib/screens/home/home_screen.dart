@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../models/note_model.dart';
+import '../../services/overlay_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -12,7 +12,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-
   String searchQuery = '';
   String selectedCategory = 'All';
 
@@ -80,6 +79,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // BUBBLE START
+  Future<void> _startBubble() async {
+    await OverlayService.showBubble();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Bubble ON! Ippo WhatsApp ku po - Bubble theriyum!'),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     searchController.dispose();
@@ -90,7 +100,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final visibleNotes = filteredNotes;
-
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
@@ -147,6 +156,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
+                        // BUBBLE BUTTON - PUDHU 🔥
+                        IconButton(
+                          onPressed: _startBubble,
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.green.shade100,
+                            foregroundColor: Colors.green,
+                          ),
+                          icon: const Icon(Icons.bubble_chart),
+                          tooltip: 'Show Bubble',
+                        ),
+                        const SizedBox(width: 8),
                         IconButton(
                           onPressed: () => _goToPage('/reminders'),
                           style: IconButton.styleFrom(
@@ -196,12 +216,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         focusNode: _searchFocus,
                         autofocus: false,
                         textInputAction: TextInputAction.search,
-                        onSubmitted: (_) {
-                          _searchFocus.unfocus();
-                        },
-                        onChanged: (value) {
-                          setState(() => searchQuery = value);
-                        },
+                        onSubmitted: (_) => _searchFocus.unfocus(),
+                        onChanged: (value) =>
+                            setState(() => searchQuery = value),
                         decoration: InputDecoration(
                           hintText: 'Search your notes...',
                           hintStyle: const TextStyle(
@@ -331,7 +348,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: Colors.transparent,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(21),
-                            // ✅ DELETE + EDIT FIX - IDHA DHAAN MAATHINEN
                             onTap: () async {
                               _searchFocus.unfocus();
                               final result = await Navigator.pushNamed(
@@ -341,7 +357,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               );
                               if (!context.mounted) return;
                               if (result == 'deleted') {
-                                // Delete panna Home la irundhu remove aayidum ✅
                                 setState(() => notes.remove(note));
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
@@ -350,11 +365,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 );
                               } else if (result is NoteModel) {
-                                // Edit panna update aayidum ✅
                                 final idx = notes.indexOf(note);
-                                if (idx != -1) {
+                                if (idx != -1)
                                   setState(() => notes[idx] = result);
-                                }
                               } else {
                                 setState(() {});
                               }
@@ -416,9 +429,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                   IconButton(
                                     onPressed: () {
-                                      setState(() {
-                                        note.isFavorite = !note.isFavorite;
-                                      });
+                                      setState(
+                                        () =>
+                                            note.isFavorite = !note.isFavorite,
+                                      );
                                       ScaffoldMessenger.of(
                                         context,
                                       ).showSnackBar(
@@ -459,9 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _searchFocus.unfocus();
             final result = await Navigator.pushNamed(context, '/create_note');
             if (!mounted) return;
-            if (result is NoteModel) {
-              setState(() => notes.insert(0, result));
-            }
+            if (result is NoteModel) setState(() => notes.insert(0, result));
           },
           backgroundColor: AppColors.purple,
           foregroundColor: Colors.white,
