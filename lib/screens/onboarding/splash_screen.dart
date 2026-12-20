@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -11,11 +12,26 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // 2 sec kazhichu Onboarding1 ku pogum
-    Future.delayed(Duration(seconds: 2), () {
-      if (!mounted) return;
+    _checkLogin();
+  }
+
+  Future<void> _checkLogin() async {
+    await Future.delayed(const Duration(seconds: 2));
+
+    final prefs = await SharedPreferences.getInstance();
+    final seenOnboarding = prefs.getBool('seen_onboarding') ?? false;
+    final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+
+    if (!mounted) return;
+
+    if (!seenOnboarding) {
       Navigator.pushReplacementNamed(context, '/onboarding1');
-    });
+    } else if (!isLoggedIn) {
+      Navigator.pushReplacementNamed(context, '/login');
+    } else {
+      // ✅ Already login pannitan - Direct Home!
+      Navigator.pushReplacementNamed(context, '/home');
+    }
   }
 
   @override
@@ -26,7 +42,6 @@ class _SplashScreenState extends State<SplashScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Logo
             Container(
               height: 100,
               width: 100,
@@ -34,15 +49,14 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(25),
               ),
-              child: Icon(
+              child: const Icon(
                 Icons.edit_note_rounded,
                 size: 60,
                 color: Colors.deepPurple,
               ),
             ),
-            SizedBox(height: 20),
-            // App Name
-            Text(
+            const SizedBox(height: 20),
+            const Text(
               'Mindnote',
               style: TextStyle(
                 fontSize: 36,
@@ -50,13 +64,13 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: Colors.white,
               ),
             ),
-            SizedBox(height: 8),
-            Text(
+            const SizedBox(height: 8),
+            const Text(
               'Your thoughts, organized.',
               style: TextStyle(fontSize: 16, color: Colors.white70),
             ),
-            SizedBox(height: 40),
-            CircularProgressIndicator(color: Colors.white),
+            const SizedBox(height: 40),
+            const CircularProgressIndicator(color: Colors.white),
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const Color primaryPurple = Color(0xFF6C4DFF);
 const Color backgroundColor = Color(0xFFF8F7FF);
@@ -24,11 +25,15 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() {
+  void _login() async {
     FocusScope.of(context).unfocus();
 
     if (_formKey.currentState!.validate()) {
-      // UI navigation only. Add real authentication here.
+      // ✅ LOGIN SAVE - Ippo close pannaalum thirumba kekkadhu
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('is_logged_in', true);
+      await prefs.setString('user_email', _emailController.text.trim());
+      if (!mounted) return;
       Navigator.pushReplacementNamed(context, '/home');
     }
   }
@@ -92,7 +97,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // App logo and name
                     Row(
                       children: [
                         Container(
@@ -144,10 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 42),
-
-                    // Welcome section
                     const Text(
                       'Welcome back 👋',
                       style: TextStyle(
@@ -166,10 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: Color(0xFF817C91),
                       ),
                     ),
-
                     const SizedBox(height: 32),
-
-                    // Email field
                     const Text(
                       'Email address',
                       style: TextStyle(
@@ -193,20 +191,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         final validEmail = RegExp(
                           r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
                         ).hasMatch(email);
-
-                        if (email.isEmpty) {
-                          return 'Please enter your email';
-                        }
-                        if (!validEmail) {
-                          return 'Enter a valid email address';
-                        }
+                        if (email.isEmpty) return 'Please enter your email';
+                        if (!validEmail) return 'Enter a valid email address';
                         return null;
                       },
                     ),
-
                     const SizedBox(height: 21),
-
-                    // Password field
                     const Text(
                       'Password',
                       style: TextStyle(
@@ -250,8 +240,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         return null;
                       },
                     ),
-
-                    // Forgot password
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
@@ -274,10 +262,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 10),
-
-                    // Login button
                     SizedBox(
                       width: double.infinity,
                       height: 57,
@@ -307,10 +292,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 25),
-
-                    // Divider
                     const Row(
                       children: [
                         Expanded(child: Divider(color: Color(0xFFE5E1EF))),
@@ -329,10 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Expanded(child: Divider(color: Color(0xFFE5E1EF))),
                       ],
                     ),
-
                     const SizedBox(height: 22),
-
-                    // Google button
                     SizedBox(
                       width: double.infinity,
                       height: 55,
@@ -374,10 +353,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 30),
-
-                    // Signup navigation
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

@@ -1,34 +1,49 @@
 import 'package:flutter/material.dart';
+import '../../constants/app_colors.dart';
 
-class CalendarScreen extends StatelessWidget {
+class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
+  @override
+  State<CalendarScreen> createState() => _CalendarScreenState();
+}
+
+class _CalendarScreenState extends State<CalendarScreen> {
+  int selectedDay = 20;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text('Calendar'),
-        backgroundColor: Colors.deepPurple,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Calendar',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: Colors.transparent,
+        foregroundColor: AppColors.darkText,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+        ),
       ),
       body: Padding(
-        padding: EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'December 2026',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
-            SizedBox(height: 16),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
                   .map(
                     (d) => Text(
                       d,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Colors.grey,
                       ),
@@ -36,49 +51,70 @@ class CalendarScreen extends StatelessWidget {
                   )
                   .toList(),
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             GridView.builder(
               shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 7,
               ),
               itemCount: 31,
               itemBuilder: (context, index) {
-                bool isToday = (index + 1) == 20;
-                return Container(
-                  margin: EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: isToday ? Colors.deepPurple : Colors.grey[100],
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        color: isToday ? Colors.white : Colors.black,
-                        fontWeight: isToday
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+                final day = index + 1;
+                final isSelected = day == selectedDay;
+                return GestureDetector(
+                  onTap: () => setState(
+                    () => selectedDay = day,
+                  ), // ✅ CLICK PANNA SELECT AAGUM
+                  child: Container(
+                    margin: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.purple
+                          : Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$day',
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : Colors.black,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
                       ),
                     ),
                   ),
                 );
               },
             ),
-            SizedBox(height: 20),
+            const SizedBox(height: 20),
             Text(
-              'Today Notes:',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              'Dec $selectedDay Notes:',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             Card(
               child: ListTile(
-                leading: Icon(Icons.note, color: Colors.deepPurple),
-                title: Text('First Note'),
-                subtitle: Text('Today create pannadhu'),
+                leading: const Icon(
+                  Icons.note_rounded,
+                  color: AppColors.purple,
+                ),
+                title: const Text('First Note'),
+                subtitle: Text(
+                  selectedDay == 20
+                      ? 'Today create pannadhu'
+                      : 'Dec $selectedDay note',
+                ),
                 onTap: () {
-                  Navigator.pushNamed(context, '/detail');
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Note Detail open aagum - Home la irundhu open pannu',
+                      ),
+                    ),
+                  );
                 },
               ),
             ),
