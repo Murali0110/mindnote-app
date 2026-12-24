@@ -11,22 +11,26 @@ class FavoritesScreen extends StatelessWidget {
     // Home oda connect panna aprom real favorites varum
     final List<NoteModel> favNotes = [
       NoteModel(
+        id: 'fav1',
         title: 'Important Idea',
         desc: 'Idhu romba mukkiyam...',
-        color: const Color(0xFFFFF3CD),
-        icon: Icons.lightbulb_rounded,
-        date: 'Today',
+        colorValue: 0xFFFFF3CD,
+        iconCode: Icons.lightbulb_rounded.codePoint,
+        createdAt: DateTime.now(),
         category: 'Ideas',
         isFavorite: true,
+        updatedAt: DateTime.now(),
       ),
       NoteModel(
+        id: 'fav2',
         title: 'Shopping List',
         desc: 'Paal, Bread, Muttai...',
-        color: const Color(0xFFD1F2EB),
-        icon: Icons.shopping_cart_rounded,
-        date: 'Yesterday',
+        colorValue: 0xFFD1F2EB,
+        iconCode: Icons.shopping_cart_rounded.codePoint,
+        createdAt: DateTime.now(),
         category: 'Personal',
         isFavorite: true,
+        updatedAt: DateTime.now(),
       ),
     ];
 

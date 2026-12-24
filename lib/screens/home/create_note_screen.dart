@@ -1,6 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
-import '../../constants/app_colors.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import '../../models/note_model.dart';
+import '../../services/notification_service.dart';
+import '../../services/storage_service.dart';
 
 class CreateNoteScreen extends StatefulWidget {
   final NoteModel? existingNote;
@@ -11,27 +16,40 @@ class CreateNoteScreen extends StatefulWidget {
 }
 
 class _CreateNoteScreenState extends State<CreateNoteScreen> {
-  late TextEditingController _titleController;
-  late TextEditingController _descController;
-  String _category = 'Ideas';
-  bool _isTodoMode = false;
-  final List<Map<String, dynamic>> _todos = [];
+  late final TextEditingController _titleController;
+  late final TextEditingController _descController;
   final TextEditingController _todoController = TextEditingController();
-  bool _isFavorite = false;
-  int _imageCount = 0;
-  bool _hasVoice = false;
+  final ImagePicker _picker = ImagePicker();
+  final AudioRecorder _recorder = AudioRecorder();
 
-  final List<String> _categories = ['Ideas', 'Personal', 'Work', 'Todo'];
+  String _category = 'Ideas';
+  bool _isFavorite = false;
+  bool _isRecording = false;
+  String? _imagePath;
+  String? _audioPath;
+  DateTime? _reminderAt;
+  List<TodoItem> _todos = [];
+
+  final List<String> _categories = [
+    'Ideas',
+    'Personal',
+    'Work',
+    'Travel',
+    'Todo',
+  ];
 
   @override
   void initState() {
     super.initState();
-    final n = widget.existingNote;
-    _titleController = TextEditingController(text: n?.title ?? '');
-    _descController = TextEditingController(text: n?.desc ?? '');
-    _category = n?.category ?? 'Ideas';
-    _isFavorite = n?.isFavorite ?? false;
-    if (_category == 'Todo') _isTodoMode = true;
+    final note = widget.existingNote;
+    _titleController = TextEditingController(text: note?.title ?? '');
+    _descController = TextEditingController(text: note?.desc ?? '');
+    _category = note?.category ?? 'Ideas';
+    _isFavorite = note?.isFavorite ?? false;
+    _imagePath = note?.imagePath;
+    _audioPath = note?.audioPath;
+    _reminderAt = note?.reminderAt;
+    _todos = List<TodoItem>.from(note?.todos ?? []);
   }
 
   @override
@@ -39,15 +57,31 @@ class _CreateNoteScreenState extends State<CreateNoteScreen> {
     _titleController.dispose();
     _descController.dispose();
     _todoController.dispose();
+    _recorder.dispose();
     super.dispose();
   }
 
-  IconData _iconFor(String cat) {
-    switch (cat) {
+  String get _folderId {
+    switch (_category) {
+      case 'Personal':
+        return 'personal';
+      case 'Work':
+        return 'work';
+      case 'Travel':
+        return 'travel';
+      default:
+        return 'ideas';
+    }
+  }
+
+  IconData get _icon {
+    switch (_category) {
       case 'Personal':
         return Icons.person_rounded;
       case 'Work':
         return Icons.work_outline_rounded;
+      case 'Travel':
+        return Icons.flight_takeoff_rounded;
       case 'Todo':
         return Icons.checklist_rounded;
       default:
@@ -55,283 +89,340 @@ class _CreateNoteScreenState extends State<CreateNoteScreen> {
     }
   }
 
-  Color _colorFor(String cat) {
-    switch (cat) {
+  int get _colorValue {
+    switch (_category) {
       case 'Personal':
-        return const Color(0xFFD1F2EB);
+        return 0xFFFF8FAB;
       case 'Work':
-        return const Color(0xFFE9DDFD);
+        return 0xFF8ECDF6;
+      case 'Travel':
+        return 0xFFB5E48C;
       case 'Todo':
-        return const Color(0xFFFFE8CC);
+        return 0xFFFFC94D;
       default:
-        return const Color(0xFFFFF3CD);
+        return 0xFF6C4DFF;
     }
   }
 
-  void _save() {
-    final title = _titleController.text.trim();
-    final desc = _descController.text.trim();
-    if (title.isEmpty && desc.isEmpty && _todos.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Title or Content edhavadhu type pannu da!'),
-        ),
-      );
-      return;
-    }
-    String finalDesc = desc;
-    if (_isTodoMode && _todos.isNotEmpty) {
-      final todoText = _todos
-          .map((t) => '${(t['done'] as bool) ? '✅' : '⬜'} ${t['text']}')
-          .join('\n');
-      finalDesc = desc.isEmpty ? todoText : '$desc\n\n$todoText';
-    }
-    final note = NoteModel(
-      title: title.isEmpty ? 'Untitled Note' : title,
-      desc: finalDesc.isEmpty ? 'No content' : finalDesc,
-      color: _colorFor(_category),
-      icon: _iconFor(_category),
-      date: 'Today',
-      category: _category,
-      isFavorite: _isFavorite,
+  Future<void> _pickImage(ImageSource source) async {
+    final XFile? file = await _picker.pickImage(
+      source: source,
+      imageQuality: 85,
     );
-    Navigator.pop(context, note);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          widget.existingNote == null ? 'Note Saved ✅' : 'Note Updated ✅',
+    if (file == null) return;
+    setState(() => _imagePath = file.path);
+  }
+
+  void _showImageOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Take Photo'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 
+  Future<void> _toggleRecording() async {
+    if (_isRecording) {
+      final String? path = await _recorder.stop();
+      setState(() {
+        _isRecording = false;
+        _audioPath = path;
+      });
+      return;
+    }
+
+    final bool hasPermission = await _recorder.hasPermission();
+    if (!hasPermission) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Microphone permission is required')),
+      );
+      return;
+    }
+
+    final directory = await getApplicationDocumentsDirectory();
+    final String path =
+        '${directory.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await _recorder.start(const RecordConfig(), path: path);
+    setState(() => _isRecording = true);
+  }
+
+  Future<void> _pickReminder() async {
+    final DateTime now = DateTime.now();
+    final DateTime? date = await showDatePicker(
+      context: context,
+      initialDate: _reminderAt ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+
+    final TimeOfDay? time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(
+        _reminderAt ?? now.add(const Duration(hours: 1)),
+      ),
+    );
+    if (time == null) return;
+
+    setState(() {
+      _reminderAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
+  }
+
   void _addTodo() {
-    final text = _todoController.text.trim();
+    final String text = _todoController.text.trim();
     if (text.isEmpty) return;
     setState(() {
-      _todos.add({'text': text, 'done': false});
+      _todos.add(
+        TodoItem(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          text: text,
+        ),
+      );
       _todoController.clear();
     });
   }
 
-  void _pickImage() {
-    // image_picker add pannina real picker varum. Ippo demo ku count mattum
-    setState(() => _imageCount++);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Image $_imageCount added (Demo) 🖼️ - image_picker add pannina real image varum',
-        ),
-      ),
-    );
-  }
+  Future<void> _save() async {
+    final String title = _titleController.text.trim();
+    final String desc = _descController.text.trim();
 
-  void _recordVoice() {
-    setState(() => _hasVoice = !_hasVoice);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _hasVoice
-              ? 'Voice Note Recording... 🎙️ (Demo)'
-              : 'Voice Note Saved 🎙️',
-        ),
-      ),
+    if (title.isEmpty && desc.isEmpty && _todos.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a title or content')),
+      );
+      return;
+    }
+
+    final DateTime now = DateTime.now();
+    final NoteModel note = NoteModel(
+      id: widget.existingNote?.id ?? now.millisecondsSinceEpoch.toString(),
+      title: title.isEmpty ? 'Untitled Note' : title,
+      desc: desc,
+      category: _category,
+      folderId: _folderId,
+      createdAt: widget.existingNote?.createdAt ?? now,
+      updatedAt: now,
+      reminderAt: _reminderAt,
+      colorValue: _colorValue,
+      iconCode: _icon.codePoint,
+      isFavorite: _isFavorite,
+      imagePath: _imagePath,
+      audioPath: _audioPath,
+      todos: _todos,
     );
+
+    final List<NoteModel> notes = await StorageService.loadNotes();
+    final int index = notes.indexWhere((n) => n.id == note.id);
+    if (index == -1) {
+      notes.insert(0, note);
+    } else {
+      notes[index] = note;
+    }
+    await StorageService.saveNotes(notes);
+
+    final int notificationId = note.id.hashCode.abs() % 100000;
+    await NotificationService.cancelReminder(notificationId);
+    if (_reminderAt != null && _reminderAt!.isAfter(DateTime.now())) {
+      await NotificationService.scheduleReminder(
+        id: notificationId,
+        title: note.title,
+        body: note.desc.isEmpty ? 'Reminder from Mindnote' : note.desc,
+        scheduledTime: _reminderAt!,
+      );
+    }
+
+    if (!mounted) return;
+    Navigator.pop(context, note);
   }
 
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.existingNote != null;
+    final bool isEditing = widget.existingNote != null;
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(isEditing ? 'Edit Note' : 'New Note'),
-        backgroundColor: AppColors.purple,
-        foregroundColor: Colors.white,
         actions: [
           TextButton(
             onPressed: _save,
             child: const Text(
               'Save',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
       ),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ✅ CATEGORY CHOOSING - Ideas / Personal / Work / Todo
-            const Text(
-              'Category',
-              style: TextStyle(fontWeight: FontWeight.w700),
+        children: [
+          const Text('Category', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: _categories.map((cat) {
+              return ChoiceChip(
+                label: Text(cat),
+                selected: _category == cat,
+                showCheckmark: false,
+                onSelected: (selected) => setState(() => _category = cat),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _titleController,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            decoration: const InputDecoration(
+              hintText: 'Title...',
+              border: InputBorder.none,
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              children: _categories.map((cat) {
-                final selected = _category == cat;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: selected,
-                  onSelected: (_) {
-                    setState(() {
-                      _category = cat;
-                      _isTodoMode = cat == 'Todo';
-                    });
-                  },
-                  selectedColor: AppColors.purple,
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.white : AppColors.greyText,
-                    fontWeight: FontWeight.w600,
-                  ),
-                );
-              }).toList(),
+          ),
+          const Divider(),
+          TextField(
+            controller: _descController,
+            maxLines: 8,
+            decoration: const InputDecoration(
+              hintText: 'Write your note...',
+              border: InputBorder.none,
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _titleController,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              decoration: const InputDecoration(
-                hintText: 'Title...',
-                border: InputBorder.none,
-              ),
-            ),
-            const Divider(),
-            if (_isTodoMode) ...[
-              // ✅ Todo List Input
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _todoController,
-                      onSubmitted: (_) => _addTodo(),
-                      decoration: const InputDecoration(
-                        hintText: 'Todo add pannu... (Eg: Paal vaangu)',
-                        border: InputBorder.none,
-                      ),
-                    ),
+          ),
+          const Divider(),
+          const Text(
+            'Checklist',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _todoController,
+                  onSubmitted: (value) => _addTodo(),
+                  decoration: const InputDecoration(
+                    hintText: 'Add a task...',
+                    border: InputBorder.none,
                   ),
-                  IconButton(
-                    onPressed: _addTodo,
-                    icon: const Icon(
-                      Icons.add_circle,
-                      color: AppColors.purple,
-                      size: 30,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (_todos.isEmpty)
-                const Text(
-                  'Innum Todo illa. Mela type panni + adhu.',
-                  style: TextStyle(color: Colors.grey),
                 ),
-              ..._todos.asMap().entries.map((e) {
-                final i = e.key;
-                final todo = e.value;
-                return CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    todo['text'],
-                    style: TextStyle(
-                      decoration: todo['done']
-                          ? TextDecoration.lineThrough
-                          : null,
-                    ),
-                  ),
-                  value: todo['done'],
-                  activeColor: AppColors.purple,
-                  onChanged: (v) =>
-                      setState(() => _todos[i]['done'] = v ?? false),
-                  secondary: IconButton(
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () => setState(() => _todos.removeAt(i)),
-                  ),
-                );
-              }),
-              const Divider(),
+              ),
+              IconButton(
+                onPressed: _addTodo,
+                icon: const Icon(Icons.add_circle, color: Color(0xFF6C4DFF)),
+              ),
             ],
-            Expanded(
-              child: TextField(
-                controller: _descController,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                style: const TextStyle(fontSize: 16),
-                decoration: const InputDecoration(
-                  hintText: 'Inga type pannu...',
-                  border: InputBorder.none,
+          ),
+          ..._todos.asMap().entries.map((entry) {
+            final int index = entry.key;
+            final TodoItem todo = entry.value;
+            return CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: todo.isDone,
+              title: Text(
+                todo.text,
+                style: TextStyle(
+                  decoration: todo.isDone ? TextDecoration.lineThrough : null,
                 ),
               ),
-            ),
-            if (_imageCount > 0 || _hasVoice)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    if (_imageCount > 0)
-                      Chip(
-                        label: Text('🖼️ $_imageCount Image(s)'),
-                        onDeleted: () => setState(() => _imageCount = 0),
-                      ),
-                    if (_imageCount > 0 && _hasVoice) const SizedBox(width: 8),
-                    if (_hasVoice)
-                      Chip(
-                        label: const Text('🎙️ Voice Note'),
-                        onDeleted: () => setState(() => _hasVoice = false),
-                      ),
-                  ],
-                ),
+              subtitle: todo.isDone ? const Text('Finished') : null,
+              onChanged: (value) {
+                setState(() {
+                  _todos[index] = todo.copyWith(isDone: value ?? false);
+                });
+              },
+              secondary: IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => setState(() => _todos.removeAt(index)),
               ),
-            Row(
-              children: [
-                IconButton(
-                  onPressed: _pickImage,
-                  icon: const Icon(Icons.image_rounded),
-                  tooltip: 'Add Image',
-                ),
-                IconButton(
-                  onPressed: _recordVoice,
-                  icon: Icon(
-                    _hasVoice ? Icons.mic_rounded : Icons.mic_none_rounded,
-                    color: _hasVoice ? Colors.red : null,
-                  ),
-                  tooltip: 'Voice Note',
-                ),
-                IconButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'File picker - file_picker package add pannina real file varum 📎',
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.attach_file_rounded),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => setState(() => _isFavorite = !_isFavorite),
-                  icon: Icon(
-                    _isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    color: _isFavorite ? const Color(0xFFE85D75) : null,
-                  ),
-                ),
-              ],
+            );
+          }),
+          if (_imagePath != null && File(_imagePath!).existsSync()) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.file(
+                File(_imagePath!),
+                height: 220,
+                fit: BoxFit.cover,
+              ),
             ),
           ],
-        ),
+          if (_audioPath != null) ...[
+            const SizedBox(height: 12),
+            Chip(
+              label: const Text('Voice note saved'),
+              onDeleted: () => setState(() => _audioPath = null),
+            ),
+          ],
+          if (_reminderAt != null) ...[
+            const SizedBox(height: 12),
+            Chip(
+              avatar: const Icon(Icons.alarm, size: 18),
+              label: Text(
+                'Reminder: ${_reminderAt!.day}/${_reminderAt!.month} '
+                '${_reminderAt!.hour.toString().padLeft(2, '0')}:'
+                '${_reminderAt!.minute.toString().padLeft(2, '0')}',
+              ),
+              onDeleted: () => setState(() => _reminderAt = null),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              IconButton(
+                onPressed: _showImageOptions,
+                icon: const Icon(Icons.image_outlined),
+                tooltip: 'Add Image',
+              ),
+              IconButton(
+                onPressed: _toggleRecording,
+                icon: Icon(
+                  _isRecording ? Icons.stop_circle : Icons.mic_none,
+                  color: _isRecording ? Colors.red : null,
+                ),
+                tooltip: 'Voice Note',
+              ),
+              IconButton(
+                onPressed: _pickReminder,
+                icon: const Icon(Icons.alarm_add_outlined),
+                tooltip: 'Add Reminder',
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () => setState(() => _isFavorite = !_isFavorite),
+                icon: Icon(
+                  _isFavorite ? Icons.favorite : Icons.favorite_border,
+                  color: _isFavorite ? Colors.red : null,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

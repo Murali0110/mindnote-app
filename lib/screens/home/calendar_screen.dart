@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../constants/app_colors.dart';
+import 'package:table_calendar/table_calendar.dart';
+import '../../models/note_model.dart';
+import '../../services/storage_service.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -8,118 +10,172 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  int selectedDay = 20;
+  DateTime _focusedDay = DateTime.now();
+  DateTime _selectedDay = DateTime.now();
+  List<NoteModel> _notes = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final notes = await StorageService.loadNotes();
+    if (!mounted) return;
+    setState(() {
+      _notes = notes;
+      _loading = false;
+    });
+  }
+
+  List<NoteModel> _notesForDay(DateTime day) {
+    return _notes.where((note) {
+      final bool created = isSameDay(note.createdAt, day);
+      final bool reminder =
+          note.reminderAt != null && isSameDay(note.reminderAt, day);
+      return created || reminder;
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final List<NoteModel> selectedNotes = _notesForDay(_selectedDay);
+
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text(
-          'Calendar',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppColors.darkText,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
-        ),
+        title: const Text('Calendar'),
+        automaticallyImplyLeading: false,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'December 2026',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-                  .map(
-                    (d) => Text(
-                      d,
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                TableCalendar<NoteModel>(
+                  firstDay: DateTime.utc(2020, 1, 1),
+                  lastDay: DateTime.utc(2035, 12, 31),
+                  focusedDay: _focusedDay,
+                  selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+                  eventLoader: _notesForDay,
+                  calendarFormat: CalendarFormat.month,
+                  startingDayOfWeek: StartingDayOfWeek.monday,
+                  headerStyle: const HeaderStyle(
+                    formatButtonVisible: false,
+                    titleCentered: true,
+                  ),
+                  calendarStyle: const CalendarStyle(
+                    todayDecoration: BoxDecoration(
+                      color: Color(0xFFB8A9FF),
+                      shape: BoxShape.circle,
+                    ),
+                    selectedDecoration: BoxDecoration(
+                      color: Color(0xFF6C4DFF),
+                      shape: BoxShape.circle,
+                    ),
+                    markerDecoration: BoxDecoration(
+                      color: Color(0xFFFF8FAB),
+                      shape: BoxShape.circle,
+                    ),
+                    markersMaxCount: 3,
+                  ),
+                  onDaySelected: (selectedDay, focusedDay) {
+                    setState(() {
+                      _selectedDay = selectedDay;
+                      _focusedDay = focusedDay;
+                    });
+                  },
+                  onPageChanged: (focusedDay) {
+                    _focusedDay = focusedDay;
+                  },
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Notes on ${_selectedDay.day}/${_selectedDay.month}/${_selectedDay.year}',
                       style: const TextStyle(
+                        fontSize: 17,
                         fontWeight: FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-              ),
-              itemCount: 31,
-              itemBuilder: (context, index) {
-                final day = index + 1;
-                final isSelected = day == selectedDay;
-                return GestureDetector(
-                  onTap: () => setState(
-                    () => selectedDay = day,
-                  ), // ✅ CLICK PANNA SELECT AAGUM
-                  child: Container(
-                    margin: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.purple
-                          : Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '$day',
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.black,
-                          fontWeight: isSelected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Dec $selectedDay Notes:',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.note_rounded,
-                  color: AppColors.purple,
                 ),
-                title: const Text('First Note'),
-                subtitle: Text(
-                  selectedDay == 20
-                      ? 'Today create pannadhu'
-                      : 'Dec $selectedDay note',
+                const SizedBox(height: 8),
+                Expanded(
+                  child: selectedNotes.isEmpty
+                      ? const Center(
+                          child: Text('No notes or reminders on this day'),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: selectedNotes.length,
+                          itemBuilder: (context, index) {
+                            final NoteModel note = selectedNotes[index];
+                            final bool isReminder =
+                                note.reminderAt != null &&
+                                isSameDay(note.reminderAt, _selectedDay);
+                            return Card(
+                              child: ListTile(
+                                leading: Icon(
+                                  isReminder ? Icons.alarm : note.icon,
+                                  color: note.color,
+                                ),
+                                title: Text(note.title),
+                                subtitle: Text(
+                                  isReminder
+                                      ? 'Reminder at ${note.reminderAt!.hour.toString().padLeft(2, '0')}:${note.reminderAt!.minute.toString().padLeft(2, '0')}'
+                                      : note.desc,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  '/note_detail',
+                                  arguments: note,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                 ),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Note Detail open aagum - Home la irundhu open pannu',
-                      ),
-                    ),
-                  );
-                },
-              ),
+              ],
             ),
-          ],
-        ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: 2,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: const Color(0xFF6C4DFF),
+        onTap: (index) {
+          if (index == 0) {
+            Navigator.pushReplacementNamed(context, '/home');
+          }
+          if (index == 1) {
+            Navigator.pushReplacementNamed(context, '/folders');
+          }
+          if (index == 3) {
+            Navigator.pushReplacementNamed(context, '/profile');
+          }
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.folder_outlined),
+            label: 'Folders',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_today),
+            label: 'Calendar',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
+        ],
       ),
     );
   }

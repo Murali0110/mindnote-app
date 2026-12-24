@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/onboarding/splash_screen.dart';
 import 'screens/onboarding/onboarding1_screen.dart';
@@ -18,103 +20,165 @@ import 'screens/home/search_screen.dart';
 import 'screens/home/settings_screen.dart';
 import 'screens/home/reminders_screen.dart';
 import 'screens/overlay/overlay_mini_screen.dart';
+import 'services/notification_service.dart';
 
-// OVERLAY ENTRY - Bubble click panna idhu dhaan run aagum
-@pragma("vm:entry-point")
+// ============================================================
+// THEME CONTROLLER - Full App Theme Change Aagum
+// ============================================================
+class ThemeController {
+  static final ValueNotifier<String> mode = ValueNotifier<String>('normal');
+
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    mode.value = prefs.getString('theme_mode') ?? 'normal';
+  }
+
+  static Future<void> setMode(String newMode) async {
+    mode.value = newMode;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('theme_mode', newMode);
+  }
+}
+
+// ============================================================
+// OVERLAY ENTRY POINT
+// ============================================================
+@pragma('vm:entry-point')
 void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(
     const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: OverlayMiniScreen(),
+      home: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: OverlayMiniScreen(),
+      ),
     ),
   );
 }
 
-void main() {
+// ============================================================
+// MAIN
+// ============================================================
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ThemeController.load();
+  await NotificationService.init();
+  await AndroidAlarmManager.initialize();
   runApp(const MindnoteApp());
 }
 
 class MindnoteApp extends StatelessWidget {
   const MindnoteApp({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    const purple = Color(0xFF6C4DFF);
-    const background = Color(0xFFF8F7FF);
-    const darkText = Color(0xFF27213A);
+  static const Color purple = Color(0xFF6C4DFF);
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Mindnote',
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-        scaffoldBackgroundColor: background,
-        primaryColor: purple,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: purple,
-          primary: purple,
-          surface: Colors.white,
+  ThemeData _buildTheme(String mode) {
+    final bool isDark = mode == 'dark';
+    final bool isWarm = mode == 'warm';
+
+    final Color background = isDark
+        ? const Color(0xFF121212)
+        : isWarm
+        ? const Color(0xFFF6F1E7)
+        : const Color(0xFFF8F7FF);
+
+    final Color surface = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final Color text = isDark ? Colors.white : const Color(0xFF27213A);
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: isDark ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: background,
+      primaryColor: purple,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: purple,
+        primary: purple,
+        surface: surface,
+        brightness: isDark ? Brightness.dark : Brightness.light,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: background,
+        foregroundColor: text,
+        elevation: 0,
+        centerTitle: false,
+        surfaceTintColor: Colors.transparent,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 17,
         ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: background,
-          foregroundColor: darkText,
-          elevation: 0,
-          centerTitle: false,
-          surfaceTintColor: Colors.transparent,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 17,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFECE9F5)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFECE9F5)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: purple, width: 1.5),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: isDark ? Colors.white24 : const Color(0xFFECE9F5),
           ),
         ),
-        floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: purple,
-          foregroundColor: Colors.white,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: isDark ? Colors.white24 : const Color(0xFFECE9F5),
+          ),
         ),
-        bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-          backgroundColor: Colors.white,
-          selectedItemColor: purple,
-          unselectedItemColor: Color(0xFF9993A8),
-          type: BottomNavigationBarType.fixed,
-          elevation: 10,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: purple, width: 1.5),
         ),
       ),
-      initialRoute: '/',
-      routes: {
-        '/': (context) => const SplashScreen(),
-        '/onboarding1': (context) => const Onboarding1Screen(),
-        '/onboarding2': (context) => const Onboarding2Screen(),
-        '/onboarding3': (context) => const Onboarding3Screen(),
-        '/login': (context) => const LoginScreen(),
-        '/signup': (context) => const SignupScreen(),
-        '/forgot-password': (context) => const ForgotPasswordScreen(),
-        '/home': (context) => const HomeScreen(),
-        '/favorites': (context) => const FavoritesScreen(),
-        '/folders': (context) => const FoldersScreen(),
-        '/calendar': (context) => const CalendarScreen(),
-        '/profile': (context) => const ProfileScreen(),
-        '/reminders': (context) => const RemindersScreen(),
-        '/create_note': (context) => const CreateNoteScreen(),
-        '/note_detail': (context) => const NoteDetailScreen(),
-        '/search': (context) => const SearchScreen(),
-        '/settings': (context) => const SettingsScreen(),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: purple,
+        foregroundColor: Colors.white,
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: surface,
+        selectedItemColor: purple,
+        unselectedItemColor: const Color(0xFF9993A8),
+        type: BottomNavigationBarType.fixed,
+        elevation: 10,
+      ),
+      cardColor: surface,
+      textTheme: TextTheme(
+        bodyLarge: TextStyle(color: text),
+        bodyMedium: TextStyle(color: text),
+        titleLarge: TextStyle(color: text, fontWeight: FontWeight.bold),
+        titleMedium: TextStyle(color: text, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: ThemeController.mode,
+      builder: (context, mode, child) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Mindnote',
+          theme: _buildTheme(mode),
+          initialRoute: '/',
+          routes: {
+            '/': (context) => const SplashScreen(),
+            '/onboarding1': (context) => const Onboarding1Screen(),
+            '/onboarding2': (context) => const Onboarding2Screen(),
+            '/onboarding3': (context) => const Onboarding3Screen(),
+            '/login': (context) => const LoginScreen(),
+            '/signup': (context) => const SignupScreen(),
+            '/forgot-password': (context) => const ForgotPasswordScreen(),
+            '/home': (context) => const HomeScreen(),
+            '/favorites': (context) => const FavoritesScreen(),
+            '/folders': (context) => const FoldersScreen(),
+            '/calendar': (context) => const CalendarScreen(),
+            '/profile': (context) => const ProfileScreen(),
+            '/reminders': (context) => const RemindersScreen(),
+            '/create_note': (context) => const CreateNoteScreen(),
+            '/note_detail': (context) => const NoteDetailScreen(),
+            '/search': (context) => const SearchScreen(),
+            '/settings': (context) => const SettingsScreen(),
+          },
+        );
       },
     );
   }

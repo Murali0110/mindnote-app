@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../models/note_model.dart';
+import '../../services/storage_service.dart';
 
 class OverlayMiniScreen extends StatefulWidget {
   const OverlayMiniScreen({super.key});
@@ -9,223 +10,262 @@ class OverlayMiniScreen extends StatefulWidget {
 }
 
 class _OverlayMiniScreenState extends State<OverlayMiniScreen> {
-  final TextEditingController _controller = TextEditingController();
-  final FocusNode _focus = FocusNode();
-  List<String> _notes = [];
   bool _isBubble = true;
+  bool _busy = false;
+  String? _reminderTitle;
+  String? _reminderBody;
+  final TextEditingController _controller = TextEditingController();
+  List<NoteModel> _notes = [];
 
   @override
   void initState() {
     super.initState();
     _loadNotes();
+    FlutterOverlayWindow.overlayListener.listen((Object? data) {
+      if (!mounted || data is! String) return;
+      if (data.startsWith('reminder|')) {
+        final List<String> parts = data.split('|');
+        setState(() {
+          _isBubble = false;
+          _reminderTitle = parts.length > 1 ? parts[1] : 'Reminder';
+          _reminderBody = parts.length > 2 ? parts[2] : '';
+        });
+      } else if (data == 'bubble') {
+        setState(() {
+          _isBubble = true;
+          _reminderTitle = null;
+          _reminderBody = null;
+        });
+      }
+    });
+  }
+
+  Future<void> _loadNotes() async {
+    final List<NoteModel> notes = await StorageService.loadNotes();
+    if (!mounted) return;
+    setState(() => _notes = notes.take(10).toList());
+  }
+
+  Future<void> _openMini() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.focusPointer);
+      await FlutterOverlayWindow.resizeOverlay(340, 460, true);
+      await _loadNotes();
+      if (mounted) setState(() => _isBubble = false);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _shrinkToBubble() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+      await FlutterOverlayWindow.resizeOverlay(84, 84, true);
+      if (mounted) {
+        setState(() {
+          _isBubble = true;
+          _reminderTitle = null;
+          _reminderBody = null;
+        });
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _addNote() async {
+    final String text = _controller.text.trim();
+    if (text.isEmpty) return;
+    final DateTime now = DateTime.now();
+    final NoteModel note = NoteModel(
+      id: now.millisecondsSinceEpoch.toString(),
+      title: text.length > 40 ? '${text.substring(0, 40)}...' : text,
+      desc: text,
+      category: 'Ideas',
+      folderId: 'ideas',
+      createdAt: now,
+      updatedAt: now,
+      colorValue: 0xFF6C4DFF,
+      iconCode: Icons.lightbulb_rounded.codePoint,
+    );
+    final List<NoteModel> notes = await StorageService.loadNotes();
+    notes.insert(0, note);
+    await StorageService.saveNotes(notes);
+    _controller.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _loadNotes();
   }
 
   @override
   void dispose() {
     _controller.dispose();
-    _focus.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadNotes() async {
-    final p = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _notes = p.getStringList('quick_notes') ?? [];
-    });
-  }
-
-  Future<void> _saveNote() async {
-    if (_controller.text.trim().isEmpty) return;
-    final p = await SharedPreferences.getInstance();
-    _notes.insert(0, _controller.text.trim());
-    await p.setStringList('quick_notes', _notes);
-    _controller.clear();
-    if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Saved!"), duration: Duration(seconds: 1)),
-    );
-  }
-
-  Future<void> _deleteNote(int index) async {
-    final p = await SharedPreferences.getInstance();
-    _notes.removeAt(index);
-    await p.setStringList('quick_notes', _notes);
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  Future<void> _openMini() async {
-    setState(() {
-      _isBubble = false;
-    });
-    await FlutterOverlayWindow.resizeOverlay(340, 460, true);
-  }
-
-  Future<void> _shrinkToBubble() async {
-    setState(() {
-      _isBubble = true;
-    });
-    await FlutterOverlayWindow.resizeOverlay(70, 70, true);
-  }
-
-  void _showHideDialog() {
-    showDialog(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text("Bubble"),
-        content: const Text("Bubble ah hide pannava?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text("Cancel"),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(c);
-              FlutterOverlayWindow.closeOverlay();
-            },
-            child: const Text("Hide", style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // ===== 1. BUBBLE VIEW =====
     if (_isBubble) {
-      return GestureDetector(
-        onTap: _openMini,
-        onDoubleTap: () async {
-          await _openMini();
-          if (!context.mounted) return;
-          FocusScope.of(context).requestFocus(_focus);
-        },
-        onLongPress: _showHideDialog,
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF6C4DFF),
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 8)],
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
+          child: GestureDetector(
+            onTap: _openMini,
+            child: Image.asset(
+              'assets/icons/bubble.png',
+              width: 76,
+              height: 76,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6246EA),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: const Icon(
+                    Icons.note_alt_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                );
+              },
+            ),
           ),
-          child: const Icon(Icons.note_add, color: Colors.white, size: 32),
         ),
       );
     }
 
-    // ===== 2. MINI SCREEN VIEW =====
-    return Material(
-      color: Colors.transparent,
-      child: Container(
+    final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      body: Container(
+        margin: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10)],
+          color: const Color(0xFFF8F7FF),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFE3DEFF)),
         ),
-        padding: const EdgeInsets.all(12),
         child: Column(
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF6C4DFF),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(Icons.note, color: Colors.white, size: 18),
+                Image.asset(
+                  'assets/icons/bubble.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.contain,
                 ),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    "Mindnote",
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    'Mindnote',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.minimize, size: 20),
-                  tooltip: 'Back to Bubble',
                   onPressed: _shrinkToBubble,
+                  icon: const Icon(Icons.remove_rounded),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.open_in_full, size: 18),
-                  tooltip: 'Open Full App',
-                  onPressed: () async {
-                    await FlutterOverlayWindow.closeOverlay();
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
                   onPressed: () => FlutterOverlayWindow.closeOverlay(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.red),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            if (_reminderTitle != null && !keyboardOpen) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3CD),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Reminder',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _reminderTitle!,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if ((_reminderBody ?? '').isNotEmpty) Text(_reminderBody!),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _controller,
-              focusNode: _focus,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: "Quick note type pannu...",
-                border: OutlineInputBorder(),
+              maxLines: keyboardOpen ? 2 : 3,
+              decoration: InputDecoration(
+                hintText: 'Write a quick note...',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
               ),
             ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6C4DFF),
-                ),
-                onPressed: _saveNote,
-                child: const Text(
-                  "Save Note",
-                  style: TextStyle(color: Colors.white),
-                ),
+              child: ElevatedButton.icon(
+                onPressed: _addNote,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Save note'),
               ),
             ),
-            const SizedBox(height: 8),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                "Previous Notes:",
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            if (!keyboardOpen) ...[
+              const Divider(height: 24),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Your notes',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: _notes.isEmpty
-                  ? const Center(
-                      child: Text(
-                        "No notes yet",
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _notes.length,
-                      itemBuilder: (c, i) => Card(
-                        child: ListTile(
-                          dense: true,
-                          title: Text(
-                            _notes[i],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: IconButton(
-                            icon: const Icon(
-                              Icons.delete,
-                              size: 18,
-                              color: Colors.red,
+              const SizedBox(height: 8),
+              Expanded(
+                child: _notes.isEmpty
+                    ? const Center(child: Text('No notes yet'))
+                    : ListView.builder(
+                        itemCount: _notes.length,
+                        itemBuilder: (context, index) {
+                          final NoteModel note = _notes[index];
+                          return Card(
+                            color: Colors.white,
+                            child: ListTile(
+                              title: Text(
+                                note.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                note.desc,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            onPressed: () => _deleteNote(i),
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                    ),
-            ),
+              ),
+            ] else
+              const Spacer(),
           ],
         ),
       ),

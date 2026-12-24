@@ -1,136 +1,312 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../constants/app_colors.dart';
+import '../../main.dart';
+import '../../models/note_model.dart';
+import '../../services/storage_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
 
-  void _logout(BuildContext context) async {
-    final confirm = await showDialog<bool>(
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _name = 'Mindnote User';
+  String _motto = 'Write. Remember. Grow.';
+  String? _avatarPath;
+  List<NoteModel> _notes = [];
+  List<Foldermodels> _folders = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final name = await StorageService.getUserName();
+    final motto = await StorageService.getMotto();
+    final avatar = await StorageService.getAvatarPath();
+    final notes = await StorageService.loadNotes();
+    final folders = await StorageService.loadFolders();
+    if (!mounted) return;
+    setState(() {
+      _name = name;
+      _motto = motto;
+      _avatarPath = avatar;
+      _notes = notes;
+      _folders = folders;
+      _loading = false;
+    });
+  }
+
+  Future<void> _pickAvatar() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? file = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (file == null) return;
+    await StorageService.setAvatarPath(file.path);
+    if (!mounted) return;
+    setState(() => _avatarPath = file.path);
+  }
+
+  Future<void> _editText({
+    required String title,
+    required String initialValue,
+    required Future<void> Function(String value) onSave,
+  }) async {
+    final TextEditingController controller = TextEditingController(
+      text: initialValue,
+    );
+    final String? value = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Logout?'),
-        content: const Text('Nijama logout pannava?'),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: controller, autofocus: true),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 300), controller.dispose);
+    if (!mounted || value == null || value.isEmpty) return;
+    await onSave(value);
+    await _loadData();
+  }
+
+  Future<void> _exportNotes() async {
+    final String data = const JsonEncoder.withIndent(
+      '  ',
+    ).convert(_notes.map((note) => note.toJson()).toList());
+    await SharePlus.instance.share(
+      ShareParams(text: data, subject: 'Mindnote Backup'),
+    );
+  }
+
+  Future<void> _logout() async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Logout?'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('Logout', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
-    if (confirm == true && context.mounted) {
-      // ✅ LOGOUT - Save ah clear pannidu
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_logged_in', false);
-      await prefs.remove('user_email');
-      if (!context.mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-    }
+    if (confirm != true || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_logged_in', false);
+    await prefs.remove('user_email');
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
   @override
   Widget build(BuildContext context) {
+    final int favorites = _notes.where((n) => n.isFavorite).length;
+    final int reminders = _notes.where((n) => n.reminderAt != null).length;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text(
-          'Profile',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppColors.darkText,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
-        ),
+        title: const Text('Profile'),
+        automaticallyImplyLeading: false,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const CircleAvatar(
-              radius: 50,
-              backgroundColor: AppColors.purple,
-              child: Icon(Icons.person_rounded, size: 50, color: Colors.white),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Macha',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const Text(
-              'mdharan044@gmail.com',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 24),
-            Card(
-              elevation: 0,
-              color: Colors.white,
-              child: Column(
-                children: const [
-                  ListTile(
-                    leading: Icon(Icons.note_rounded),
-                    title: Text('Total Notes'),
-                    trailing: Text(
-                      '4',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Center(
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 50,
+                        backgroundColor: const Color(0xFF6C4DFF),
+                        backgroundImage:
+                            _avatarPath != null &&
+                                File(_avatarPath!).existsSync()
+                            ? FileImage(File(_avatarPath!))
+                            : null,
+                        child: _avatarPath == null
+                            ? const Icon(
+                                Icons.person,
+                                size: 50,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: IconButton.filled(
+                          onPressed: _pickAvatar,
+                          icon: const Icon(Icons.camera_alt, size: 18),
+                        ),
+                      ),
+                    ],
                   ),
-                  Divider(height: 1),
-                  ListTile(
-                    leading: Icon(Icons.favorite_rounded),
-                    title: Text('Favorites'),
-                    trailing: Text(
-                      '2',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  Divider(height: 1),
-                  ListTile(
-                    leading: Icon(Icons.folder_rounded),
-                    title: Text('Folders'),
-                    trailing: Text(
-                      '4',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.pushNamed(context, '/settings'),
-                icon: const Icon(Icons.settings_rounded),
-                label: const Text('Settings'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Logout'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  foregroundColor: Colors.white,
                 ),
-              ),
+                const SizedBox(height: 16),
+                Center(
+                  child: Text(
+                    _name,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Center(child: Text(_motto)),
+                const SizedBox(height: 24),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.note_outlined),
+                        title: const Text('Total Notes'),
+                        trailing: Text(
+                          '${_notes.length}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.favorite_border),
+                        title: const Text('Favorites'),
+                        trailing: Text(
+                          '$favorites',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.folder_outlined),
+                        title: const Text('Folders'),
+                        trailing: Text(
+                          '${_folders.length}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.alarm_outlined),
+                        title: const Text('Reminders'),
+                        trailing: Text(
+                          '$reminders',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: const Text('Edit Name'),
+                  onTap: () => _editText(
+                    title: 'Edit Name',
+                    initialValue: _name,
+                    onSave: StorageService.setUserName,
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.format_quote_outlined),
+                  title: const Text('Edit Motto'),
+                  onTap: () => _editText(
+                    title: 'Edit Motto',
+                    initialValue: _motto,
+                    onSave: StorageService.setMotto,
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('Theme'),
+                  trailing: PopupMenuButton<String>(
+                    onSelected: ThemeController.setMode,
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'normal', child: Text('Light')),
+                      PopupMenuItem(value: 'dark', child: Text('Dark')),
+                      PopupMenuItem(value: 'warm', child: Text('Warm')),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.backup_outlined),
+                  title: const Text('Export / Backup Notes'),
+                  onTap: _exportNotes,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_outlined),
+                  title: const Text('Settings'),
+                  onTap: () => Navigator.pushNamed(context, '/settings'),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _logout,
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Logout'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(50),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: 3,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: const Color(0xFF6C4DFF),
+        onTap: (index) {
+          if (index == 0) {
+            Navigator.pushReplacementNamed(context, '/home');
+          }
+          if (index == 1) {
+            Navigator.pushReplacementNamed(context, '/folders');
+          }
+          if (index == 2) {
+            Navigator.pushReplacementNamed(context, '/calendar');
+          }
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.folder_outlined),
+            label: 'Folders',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_today_outlined),
+            label: 'Calendar',
+          ),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+        ],
       ),
     );
   }

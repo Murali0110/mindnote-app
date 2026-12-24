@@ -1,7 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
-import '../../constants/app_colors.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import '../../main.dart';
 import '../../models/note_model.dart';
 import '../../services/overlay_service.dart';
+import '../../services/storage_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -10,506 +14,547 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final TextEditingController searchController = TextEditingController();
-  final FocusNode _searchFocus = FocusNode();
-  String searchQuery = '';
-  String selectedCategory = 'All';
+  final TextEditingController _searchController = TextEditingController();
+  final SpeechToText _speech = SpeechToText();
+  String _query = '';
+  String _category = 'All';
+  List<NoteModel> _notes = [];
+  List<Foldermodels> _folders = [];
+  String _userName = 'Mindnote User';
+  String? _avatarPath;
+  bool _isListening = false;
+  bool _loading = true;
 
-  final List<NoteModel> notes = [
-    NoteModel(
-      title: 'First Note',
-      desc: 'Idhu enoda first note...',
-      color: const Color(0xFFFFF3CD),
-      icon: Icons.lightbulb_rounded,
-      date: 'Today',
-      category: 'Ideas',
-    ),
-    NoteModel(
-      title: 'Shopping List',
-      desc: 'Paal, Bread, Muttai...',
-      color: const Color(0xFFD1F2EB),
-      icon: Icons.shopping_cart_rounded,
-      date: 'Yesterday',
-      category: 'Personal',
-    ),
-    NoteModel(
-      title: 'Idea',
-      desc: 'Pudhu app idea yosichiten...',
-      color: const Color(0xFFD6EAF8),
-      icon: Icons.psychology_rounded,
-      date: '2 days ago',
-      category: 'Ideas',
-    ),
-    NoteModel(
-      title: 'Work Tasks',
-      desc: 'Project tasks and pending work...',
-      color: const Color(0xFFE9DDFD),
-      icon: Icons.work_outline_rounded,
-      date: '3 days ago',
-      category: 'Work',
-    ),
+  final List<String> _categories = [
+    'All',
+    'Ideas',
+    'Personal',
+    'Work',
+    'Travel',
+    'Todo',
+    'Favorites',
   ];
 
-  final List<String> categories = ['All', 'Ideas', 'Personal', 'Work', 'Todo'];
-
-  List<NoteModel> get filteredNotes {
-    return notes.where((note) {
-      final query = searchQuery.toLowerCase();
-      final matchesSearch =
-          note.title.toLowerCase().contains(query) ||
-          note.desc.toLowerCase().contains(query);
-      final matchesCategory =
-          selectedCategory == 'All' || note.category == selectedCategory;
-      return matchesSearch && matchesCategory;
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
   }
 
-  void _goToPage(String route) {
-    FocusScope.of(context).unfocus();
-    _searchFocus.unfocus();
-    Navigator.pushNamed(context, route);
+  Future<void> _loadData() async {
+    final notes = await StorageService.loadNotes();
+    final folders = await StorageService.loadFolders();
+    final name = await StorageService.getUserName();
+    final avatar = await StorageService.getAvatarPath();
+    if (!mounted) return;
+    setState(() {
+      _notes = notes;
+      _folders = folders;
+      _userName = name;
+      _avatarPath = avatar;
+      _loading = false;
+    });
   }
 
-  void _onBottomNavTap(int index) {
-    FocusScope.of(context).unfocus();
-    _searchFocus.unfocus();
-    const routes = [null, '/favorites', '/folders', '/calendar', '/profile'];
-    if (routes[index] != null) {
-      _goToPage(routes[index]!);
+  List<NoteModel> get _filtered {
+    return _notes.where((n) {
+      final q = _query.toLowerCase();
+      final matchSearch =
+          n.title.toLowerCase().contains(q) || n.desc.toLowerCase().contains(q);
+      bool matchCat = true;
+      if (_category == 'Favorites') {
+        matchCat = n.isFavorite;
+      } else if (_category == 'Todo') {
+        matchCat = n.todos.isNotEmpty;
+      } else if (_category != 'All') {
+        matchCat = n.category == _category;
+      }
+      return matchSearch && matchCat;
+    }).toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
+  Future<void> _toggleMic() async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+    final bool available = await _speech.initialize();
+    if (!available) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Microphone is not available')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _isListening = true);
+    await _speech.listen(
+      onResult: (result) {
+        if (!mounted) return;
+        setState(() {
+          _query = result.recognizedWords;
+          _searchController.text = _query;
+        });
+      },
+    );
+  }
+
+  Future<void> _openCreate() async {
+    final result = await Navigator.pushNamed(context, '/create_note');
+    if (!mounted) return;
+    if (result is NoteModel) {
+      setState(() => _notes.insert(0, result));
+      await StorageService.saveNotes(_notes);
+    } else {
+      await _loadData();
     }
   }
 
-  // BUBBLE START
-  Future<void> _startBubble() async {
-    await OverlayService.showBubble();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Bubble ON! Ippo WhatsApp ku po - Bubble theriyum!'),
+  Future<void> _shareNote(NoteModel note) async {
+    final String todoText = note.todos.isEmpty
+        ? ''
+        : '\n\nChecklist:\n${note.todos.map((t) => '${t.isDone ? '[x]' : '[ ]'} ${t.text}').join('\n')}';
+    await SharePlus.instance.share(
+      ShareParams(
+        text: '${note.title}\n\n${note.desc}$todoText\n\nShared from Mindnote',
       ),
     );
   }
 
   @override
   void dispose() {
-    searchController.dispose();
-    _searchFocus.dispose();
+    _searchController.dispose();
+    _speech.stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final visibleNotes = filteredNotes;
-    return GestureDetector(
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        _searchFocus.unfocus();
-      },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
+    final theme = Theme.of(context);
+    final notes = _filtered;
+    return Scaffold(
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: _loadData,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+                  children: [
                     Row(
                       children: [
                         GestureDetector(
-                          onTap: () => _goToPage('/profile'),
-                          child: Container(
-                            height: 50,
-                            width: 50,
-                            decoration: BoxDecoration(
-                              color: AppColors.purple,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.person_rounded,
-                              color: Colors.white,
-                              size: 28,
-                            ),
+                          onTap: () => Navigator.pushReplacementNamed(
+                            context,
+                            '/profile',
+                          ),
+                          child: CircleAvatar(
+                            radius: 24,
+                            backgroundColor: const Color(0xFF6C4DFF),
+                            backgroundImage:
+                                _avatarPath != null &&
+                                    File(_avatarPath!).existsSync()
+                                ? FileImage(File(_avatarPath!))
+                                : null,
+                            child: _avatarPath == null
+                                ? const Icon(Icons.person, color: Colors.white)
+                                : null,
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Hello, Macha 👋',
-                                style: TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 13,
+                                'Hello, $_userName',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              SizedBox(height: 3),
                               Text(
-                                'Mindnote',
+                                '${_notes.length} notes saved',
                                 style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.darkText,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        // BUBBLE BUTTON - PUDHU 🔥
-                        IconButton(
-                          onPressed: _startBubble,
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.green.shade100,
-                            foregroundColor: Colors.green,
-                          ),
-                          icon: const Icon(Icons.bubble_chart),
-                          tooltip: 'Show Bubble',
+                        PopupMenuButton<String>(
+                          icon: const Icon(Icons.palette_outlined),
+                          tooltip: 'Theme',
+                          onSelected: ThemeController.setMode,
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'normal',
+                              child: Text('Light Theme'),
+                            ),
+                            PopupMenuItem(
+                              value: 'dark',
+                              child: Text('Dark Theme'),
+                            ),
+                            PopupMenuItem(
+                              value: 'warm',
+                              child: Text('Warm Theme'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
                         IconButton(
-                          onPressed: () => _goToPage('/reminders'),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: AppColors.purple,
+                          onPressed: () async {
+                            await OverlayService.showBubble();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Bubble is ON')),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.bubble_chart,
+                            color: Colors.green,
                           ),
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/reminders'),
                           icon: const Icon(Icons.notifications_outlined),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'Your thoughts,',
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.darkText,
-                        letterSpacing: -0.7,
-                      ),
-                    ),
-                    Text(
-                      'beautifully organized.',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.purple,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Ellaa ideas-um ore idathula save pannunga.',
-                      style: TextStyle(
-                        color: Colors.grey.shade600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     Container(
+                      height: 54,
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(17),
-                        border: Border.all(color: AppColors.border),
+                        color: theme.cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: theme.dividerColor),
                       ),
-                      child: TextField(
-                        controller: searchController,
-                        focusNode: _searchFocus,
-                        autofocus: false,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _searchFocus.unfocus(),
-                        onChanged: (value) =>
-                            setState(() => searchQuery = value),
-                        decoration: InputDecoration(
-                          hintText: 'Search your notes...',
-                          hintStyle: const TextStyle(
-                            color: AppColors.lightGrey,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 14),
+                          const Icon(Icons.search, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (v) => setState(() => _query = v),
+                              decoration: const InputDecoration(
+                                hintText: 'Search your notes...',
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                            ),
                           ),
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                            color: AppColors.purple,
+                          IconButton(
+                            onPressed: _toggleMic,
+                            icon: Icon(
+                              _isListening ? Icons.mic : Icons.mic_none,
+                              color: _isListening
+                                  ? Colors.red
+                                  : const Color(0xFF6C4DFF),
+                            ),
                           ),
-                          suffixIcon: searchQuery.isNotEmpty
-                              ? IconButton(
-                                  onPressed: () {
-                                    searchController.clear();
-                                    setState(() => searchQuery = '');
-                                    _searchFocus.unfocus();
-                                  },
-                                  icon: const Icon(Icons.close),
-                                )
-                              : null,
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 17,
-                          ),
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 27),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8E7BFF), Color(0xFF6C4DFF)],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Your ideas,\nbeautifully\norganized.',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                ElevatedButton(
+                                  onPressed: _openCreate,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: const Color(0xFF6C4DFF),
+                                  ),
+                                  child: const Text('+ New Note'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Text('💡', style: TextStyle(fontSize: 64)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'My Notes',
-                            style: TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.darkText,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${visibleNotes.length} notes',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 15),
-                    SizedBox(
-                      height: 42,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: categories.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 9),
-                        itemBuilder: (context, index) {
-                          final category = categories[index];
-                          final isSelected = selectedCategory == category;
-                          return ChoiceChip(
-                            label: Text(category),
-                            selected: isSelected,
-                            onSelected: (_) {
-                              _searchFocus.unfocus();
-                              setState(() => selectedCategory = category);
-                            },
-                            showCheckmark: false,
-                            selectedColor: AppColors.purple,
-                            backgroundColor: Colors.white,
-                            side: BorderSide(
-                              color: isSelected
-                                  ? AppColors.purple
-                                  : AppColors.border,
-                            ),
-                            labelStyle: TextStyle(
-                              color: isSelected
-                                  ? Colors.white
-                                  : AppColors.greyText,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                  ]),
-                ),
-              ),
-              if (visibleNotes.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 55,
-                          color: AppColors.lightGrey,
-                        ),
-                        SizedBox(height: 12),
-                        Text(
-                          'No notes found',
+                        const Text(
+                          'Your Space',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        SizedBox(height: 5),
-                        Text('Try another search or category.'),
+                        TextButton(
+                          onPressed: () => Navigator.pushReplacementNamed(
+                            context,
+                            '/folders',
+                          ),
+                          child: const Text('See all →'),
+                        ),
                       ],
                     ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final note = visibleNotes[index];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: note.color,
-                          borderRadius: BorderRadius.circular(21),
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(21),
-                            onTap: () async {
-                              _searchFocus.unfocus();
-                              final result = await Navigator.pushNamed(
-                                context,
-                                '/note_detail',
-                                arguments: note,
-                              );
-                              if (!context.mounted) return;
-                              if (result == 'deleted') {
-                                setState(() => notes.remove(note));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Note Deleted 🗑️'),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                              } else if (result is NoteModel) {
-                                final idx = notes.indexOf(note);
-                                if (idx != -1)
-                                  setState(() => notes[idx] = result);
-                              } else {
-                                setState(() {});
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
+                    SizedBox(
+                      height: 112,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _folders.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(width: 12),
+                        itemBuilder: (context, index) {
+                          final folder = _folders[index];
+                          final count = folder.id == 'favorites'
+                              ? _notes.where((n) => n.isFavorite).length
+                              : _notes
+                                    .where((n) => n.folderId == folder.id)
+                                    .length;
+                          return GestureDetector(
+                            onTap: () =>
+                                setState(() => _category = folder.name),
+                            child: Container(
+                              width: 112,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: theme.cardColor,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: theme.dividerColor),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    height: 49,
-                                    width: 49,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(15),
-                                    ),
-                                    child: Icon(
-                                      note.icon,
-                                      color: AppColors.purple,
-                                      size: 25,
+                                  Icon(folder.icon, color: folder.color),
+                                  const Spacer(),
+                                  Text(
+                                    folder.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          note.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.darkText,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          note.desc,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            height: 1.4,
-                                            color: Colors.black54,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 9),
-                                        Text(
-                                          '${note.category} · ${note.date}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.black45,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: () {
-                                      setState(
-                                        () =>
-                                            note.isFavorite = !note.isFavorite,
-                                      );
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            note.isFavorite
-                                                ? 'Added to Favorites ❤️'
-                                                : 'Removed from Favorites',
-                                          ),
-                                          behavior: SnackBarBehavior.floating,
-                                          duration: const Duration(seconds: 1),
-                                        ),
-                                      );
-                                    },
-                                    icon: Icon(
-                                      note.isFavorite
-                                          ? Icons.favorite_rounded
-                                          : Icons.favorite_border_rounded,
-                                      color: note.isFavorite
-                                          ? const Color(0xFFE85D75)
-                                          : Colors.black45,
-                                    ),
+                                  Text(
+                                    '$count notes',
+                                    style: const TextStyle(fontSize: 12),
                                   ),
                                 ],
                               ),
                             ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Recent Notes',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      );
-                    }, childCount: visibleNotes.length),
-                  ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _category = 'All';
+                            _query = '';
+                            _searchController.clear();
+                          }),
+                          child: const Text('See all →'),
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 42,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _categories.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(width: 9),
+                        itemBuilder: (context, index) {
+                          final cat = _categories[index];
+                          return ChoiceChip(
+                            label: Text(cat),
+                            selected: _category == cat,
+                            showCheckmark: false,
+                            onSelected: (selected) =>
+                                setState(() => _category = cat),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (notes.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Column(
+                          children: [
+                            Icon(Icons.note_add_outlined, size: 56),
+                            SizedBox(height: 12),
+                            Text(
+                              'No notes yet',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            SizedBox(height: 6),
+                            Text('Tap + New Note to create your first note.'),
+                          ],
+                        ),
+                      )
+                    else
+                      ...notes.map((note) => _noteCard(note, theme)),
+                  ],
                 ),
-            ],
-          ),
+              ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _openCreate,
+        child: const Icon(Icons.add),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      bottomNavigationBar: BottomAppBar(
+        shape: const CircularNotchedRectangle(),
+        notchMargin: 8,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _bottomItem(Icons.home, 'Home', true, () {}),
+            _bottomItem(Icons.folder_outlined, 'Folders', false, () {
+              Navigator.pushReplacementNamed(context, '/folders');
+            }),
+            const SizedBox(width: 48),
+            _bottomItem(Icons.calendar_today, 'Calendar', false, () {
+              Navigator.pushReplacementNamed(context, '/calendar');
+            }),
+            _bottomItem(Icons.person_outline, 'Profile', false, () {
+              Navigator.pushReplacementNamed(context, '/profile');
+            }),
+          ],
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () async {
-            _searchFocus.unfocus();
-            final result = await Navigator.pushNamed(context, '/create_note');
-            if (!mounted) return;
-            if (result is NoteModel) setState(() => notes.insert(0, result));
-          },
-          backgroundColor: AppColors.purple,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text(
-            'New Note',
-            style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Widget _noteCard(NoteModel note, ThemeData theme) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        leading: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: note.color.withValues(alpha: 0.2),
+            borderRadius: BorderRadius.circular(12),
           ),
+          child: Icon(note.icon, color: note.color),
         ),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: 0,
-          type: BottomNavigationBarType.fixed,
-          onTap: _onBottomNavTap,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.favorite_rounded),
-              label: 'Favorites',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.folder_rounded),
-              label: 'Folders',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.calendar_today_rounded),
-              label: 'Calendar',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_rounded),
-              label: 'Profile',
+        title: Text(
+          note.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(note.desc, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 4),
+            Text(
+              '${note.category} · ${note.date}'
+              '${note.todos.isEmpty ? '' : ' · Todo ${note.doneTodoCount}/${note.todos.length}${note.isTodoFinished ? ' Finished' : ''}'}'
+              '${note.reminderAt == null ? '' : ' · Reminder set'}',
+              style: const TextStyle(fontSize: 11),
             ),
           ],
         ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              onPressed: () => _shareNote(note),
+              icon: const Icon(Icons.share_outlined, size: 20),
+            ),
+            IconButton(
+              onPressed: () async {
+                final updated = note.copyWith(isFavorite: !note.isFavorite);
+                setState(() {
+                  final index = _notes.indexWhere((n) => n.id == note.id);
+                  if (index != -1) _notes[index] = updated;
+                });
+                await StorageService.saveNotes(_notes);
+              },
+              icon: Icon(
+                note.isFavorite ? Icons.favorite : Icons.favorite_border,
+                color: note.isFavorite ? Colors.red : null,
+                size: 20,
+              ),
+            ),
+          ],
+        ),
+        onTap: () async {
+          final result = await Navigator.pushNamed(
+            context,
+            '/note_detail',
+            arguments: note,
+          );
+          if (!mounted) return;
+          if (result == 'deleted') {
+            setState(() => _notes.removeWhere((n) => n.id == note.id));
+            await StorageService.saveNotes(_notes);
+          } else {
+            await _loadData();
+          }
+        },
+      ),
+    );
+  }
+
+  Widget _bottomItem(
+    IconData icon,
+    String label,
+    bool active,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: active ? const Color(0xFF6C4DFF) : Colors.grey),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: active ? const Color(0xFF6C4DFF) : Colors.grey,
+              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
       ),
     );
   }
