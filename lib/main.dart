@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'firebase_options.dart';
 import 'screens/onboarding/splash_screen.dart';
 import 'screens/onboarding/onboarding1_screen.dart';
 import 'screens/onboarding/onboarding2_screen.dart';
@@ -62,6 +64,10 @@ void overlayMain() {
 // ============================================================
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Firebase start
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
   await ThemeController.load();
   await NotificationService.init();
   await AndroidAlarmManager.initialize();

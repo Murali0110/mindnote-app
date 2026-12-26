@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const Color primaryPurple = Color(0xFF6C4DFF);
@@ -17,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -25,16 +28,75 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _login() async {
-    FocusScope.of(context).unfocus();
+  Future<void> _saveAndGoHome(User user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_logged_in', true);
+    await prefs.setString('user_email', user.email ?? '');
+    await prefs.setString('user_name', user.displayName ?? '');
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/home');
+  }
 
-    if (_formKey.currentState!.validate()) {
-      // ✅ LOGIN SAVE - Ippo close pannaalum thirumba kekkadhu
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_logged_in', true);
-      await prefs.setString('user_email', _emailController.text.trim());
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/home');
+  Future<void> _login() async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+    try {
+      final result = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text.trim(),
+      );
+      if (result.user != null) await _saveAndGoHome(result.user!);
+    } on FirebaseAuthException catch (e) {
+      _showMessage(_errorMessage(e.code));
+    } catch (e) {
+      _showMessage('Something went wrong. Try again.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loginWithGoogle() async {
+    setState(() => _isLoading = true);
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) return;
+
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final result = await FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
+      if (result.user != null) await _saveAndGoHome(result.user!);
+    } catch (e) {
+      _showMessage('Google login failed. Try again.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _errorMessage(String code) {
+    switch (code) {
+      case 'user-not-found':
+        return 'No account found with this email';
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Wrong email or password';
+      case 'invalid-email':
+        return 'Enter a valid email address';
+      case 'user-disabled':
+        return 'This account has been disabled';
+      case 'too-many-requests':
+        return 'Too many attempts. Try again later';
+      case 'network-request-failed':
+        return 'No internet connection';
+      default:
+        return 'Login failed. Try again.';
     }
   }
 
@@ -160,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'Un notes ellam unakaga waiting...',
+                      'Your notes are waiting for you...',
                       style: TextStyle(
                         fontSize: 15,
                         height: 1.5,
@@ -267,7 +329,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       height: 57,
                       child: ElevatedButton(
-                        onPressed: _login,
+                        onPressed: _isLoading ? null : _login,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryPurple,
                           foregroundColor: Colors.white,
@@ -276,20 +338,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(17),
                           ),
                         ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Login to your account',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 22,
+                                width: 22,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Login to your account',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10),
+                                  Icon(Icons.arrow_forward_rounded, size: 19),
+                                ],
                               ),
-                            ),
-                            SizedBox(width: 10),
-                            Icon(Icons.arrow_forward_rounded, size: 19),
-                          ],
-                        ),
                       ),
                     ),
                     const SizedBox(height: 25),
@@ -316,11 +387,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       height: 55,
                       child: OutlinedButton(
-                        onPressed: () {
-                          _showMessage(
-                            'Connect Google Sign-In to enable this feature.',
-                          );
-                        },
+                        onPressed: _isLoading ? null : _loginWithGoogle,
                         style: OutlinedButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF393348),
@@ -329,20 +396,19 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        child: Row(
+                        child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Image.network(
-                              'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg',
-                              width: 22,
-                              height: 22,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.g_mobiledata_rounded,
-                                size: 29,
+                            Text(
+                              'G',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF4285F4),
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            const Text(
+                            SizedBox(width: 12),
+                            Text(
                               'Continue with Google',
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,

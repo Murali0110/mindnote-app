@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "370776810471",
+    "project_id": "mindnote-1e725",
+    "storage_bucket": "mindnote-1e725.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:370776810471:android:eeef7a5446ca8b2e9dd342",
+        "android_client_info": {
+          "package_name": "mindnotecom.example"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "370776810471-0083oin4j17hv13rvftpaqnjobuqj3ik.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCfu8FleCJU5kLR_GMshsJc7erfiI6U75g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "370776810471-0083oin4j17hv13rvftpaqnjobuqj3ik.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
