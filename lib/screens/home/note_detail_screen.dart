@@ -6,6 +6,8 @@ import '../../models/note_model.dart';
 import '../../services/notification_service.dart';
 import '../../services/storage_service.dart';
 import 'create_note_screen.dart';
+import '../../../widgets/rich_text_view.dart';
+import '../../constants/app_fonts.dart';
 
 class NoteDetailScreen extends StatefulWidget {
   const NoteDetailScreen({super.key});
@@ -41,6 +43,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       notes[index] = updated;
       await StorageService.saveNotes(notes);
     }
+  }
+
+  Future<void> _openEditor(String route) async {
+    await Navigator.pushNamed(context, route, arguments: _note);
+    final notes = await StorageService.loadNotes();
+    final index = notes.indexWhere((n) => n.id == _note!.id);
+    if (!mounted || index == -1) return;
+    setState(() => _note = notes[index]);
   }
 
   Future<void> _share() async {
@@ -148,8 +158,41 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   : Icons.archive_outlined,
             ),
           ),
-
           IconButton(onPressed: _share, icon: const Icon(Icons.share_outlined)),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'edit') _openEditor('/edit_note');
+              if (value == 'rich') _openEditor('/rich_text_editor');
+              if (value == 'lock') {
+                _updateNote(note.copyWith(isLocked: !note.isLocked));
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: ListTile(
+                  leading: Icon(Icons.edit_outlined),
+                  title: Text('Quick Edit'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'rich',
+                child: ListTile(
+                  leading: Icon(Icons.text_format),
+                  title: Text('Rich Text Editor'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'lock',
+                child: ListTile(
+                  leading: Icon(
+                    note.isLocked ? Icons.lock_open : Icons.lock_outline,
+                  ),
+                  title: Text(note.isLocked ? 'Unlock Note' : 'Lock Note'),
+                ),
+              ),
+            ],
+          ),
           IconButton(
             onPressed: _delete,
             icon: const Icon(Icons.delete_outline, color: Colors.red),
@@ -159,14 +202,29 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Chip(
-            label: Text(note.category),
-            avatar: Icon(note.icon, size: 18, color: note.color),
+          Row(
+            children: [
+              Chip(
+                label: Text(note.category),
+                avatar: Icon(note.icon, size: 18, color: note.color),
+              ),
+              if (note.isLocked) ...[
+                const SizedBox(width: 8),
+                const Chip(
+                  label: Text('Locked'),
+                  avatar: Icon(Icons.lock, size: 18),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 16),
           Text(
             note.title,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+            style: AppFonts.style(
+              note.fontFamily,
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           Text('${note.date} · ${note.category}'),
@@ -185,7 +243,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           ],
           const SizedBox(height: 20),
           if (note.desc.isNotEmpty)
-            Text(note.desc, style: const TextStyle(fontSize: 16, height: 1.6)),
+            RichTextView(text: note.desc, fontFamily: note.fontFamily),
           if (note.todos.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(

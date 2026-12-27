@@ -45,6 +45,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  Future<void> _openAndReload(String route) async {
+    await Navigator.pushNamed(context, route);
+    await _loadData();
+  }
+
   Future<void> _pickAvatar() async {
     final ImagePicker picker = ImagePicker();
     final XFile? file = await picker.pickImage(
@@ -127,8 +132,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final int favorites = _notes.where((n) => n.isFavorite).length;
-    final int reminders = _notes.where((n) => n.reminderAt != null).length;
+    final activeNotes = _notes
+        .where((n) => !n.isDeleted && !n.isArchived)
+        .toList();
+    final int favorites = activeNotes.where((n) => n.isFavorite).length;
+    final int reminders = activeNotes.where((n) => n.reminderAt != null).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -189,9 +197,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         leading: const Icon(Icons.note_outlined),
                         title: const Text('Total Notes'),
                         trailing: Text(
-                          '${_notes.length}',
+                          '${activeNotes.length}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
+                        onTap: () =>
+                            Navigator.pushReplacementNamed(context, '/home'),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -201,6 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           '$favorites',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
+                        onTap: () => _openAndReload('/favorites'),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -210,6 +221,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           '${_folders.length}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
+                        onTap: () =>
+                            Navigator.pushReplacementNamed(context, '/folders'),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -219,6 +232,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           '$reminders',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
+                        onTap: () => _openAndReload('/reminders'),
                       ),
                     ],
                   ),
@@ -261,18 +275,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 ListTile(
                   leading: const Icon(
+                    Icons.bar_chart_outlined,
+                    color: Colors.teal,
+                  ),
+                  title: const Text('Analytics'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openAndReload('/analytics'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.history, color: Colors.orange),
+                  title: const Text('Recent Activity'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openAndReload('/recent_activity'),
+                ),
+                ListTile(
+                  leading: const Icon(
+                    Icons.lock_outline,
+                    color: Color(0xFF6C4DFF),
+                  ),
+                  title: const Text('Locked Notes'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openAndReload('/locked_notes'),
+                ),
+                ListTile(
+                  leading: const Icon(
                     Icons.archive_outlined,
                     color: Colors.blueGrey,
                   ),
                   title: const Text('Archive'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pushNamed(context, '/archive'),
+                  onTap: () => _openAndReload('/archive'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.delete_outline, color: Colors.red),
                   title: const Text('Trash'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pushNamed(context, '/trash'),
+                  onTap: () => _openAndReload('/trash'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),

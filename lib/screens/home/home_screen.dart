@@ -6,6 +6,7 @@ import '../../main.dart';
 import '../../models/note_model.dart';
 import '../../services/overlay_service.dart';
 import '../../services/storage_service.dart';
+import '../../services/lock_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -487,7 +488,11 @@ class _HomeScreenState extends State<HomeScreen> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(note.desc, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              note.isLocked ? '🔒 Locked note' : note.desc,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             const SizedBox(height: 4),
             Text(
               '${note.category} · ${note.date}'
@@ -522,6 +527,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         onTap: () async {
+          if (note.isLocked && !await LockService.verify(context)) return;
+          if (!mounted) return;
           await Navigator.pushNamed(context, '/note_detail', arguments: note);
           if (!mounted) return;
           await _loadData();

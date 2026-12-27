@@ -49,6 +49,8 @@ dependencies:
 
   # Mic / Speech to Text
   speech_to_text: ^7.3.0
+  google_fonts: ^8.2.1
+  flutter_quill: ^11.5.0
 
 dev_dependencies:
   flutter_test:

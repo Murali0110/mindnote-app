@@ -42,10 +42,13 @@ class NoteModel {
   final bool isPinned;
   final bool isArchived;
   final bool isDeleted;
+  final bool isLocked;
   final DateTime? deletedAt;
   final String? imagePath;
   final String? audioPath;
   final List<TodoItem> todos;
+  final String fontFamily;
+  final String richText;
 
   const NoteModel({
     required this.id,
@@ -62,10 +65,13 @@ class NoteModel {
     this.isPinned = false,
     this.isArchived = false,
     this.isDeleted = false,
+    this.isLocked = false,
     this.deletedAt,
     this.imagePath,
     this.audioPath,
     this.todos = const [],
+    this.fontFamily = 'Inter',
+    this.richText = '',
   });
 
   Color get color => Color(colorValue);
@@ -88,11 +94,14 @@ class NoteModel {
     bool? isPinned,
     bool? isArchived,
     bool? isDeleted,
+    bool? isLocked,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
     String? imagePath,
     String? audioPath,
     List<TodoItem>? todos,
+    String? fontFamily,
+    String? richText,
   }) {
     return NoteModel(
       id: id,
@@ -109,10 +118,13 @@ class NoteModel {
       isPinned: isPinned ?? this.isPinned,
       isArchived: isArchived ?? this.isArchived,
       isDeleted: isDeleted ?? this.isDeleted,
+      isLocked: isLocked ?? this.isLocked,
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       imagePath: imagePath ?? this.imagePath,
       audioPath: audioPath ?? this.audioPath,
       todos: todos ?? this.todos,
+      fontFamily: fontFamily ?? this.fontFamily,
+      richText: richText ?? this.richText,
     );
   }
 
@@ -132,10 +144,13 @@ class NoteModel {
       'isPinned': isPinned,
       'isArchived': isArchived,
       'isDeleted': isDeleted,
+      'isLocked': isLocked,
       'deletedAt': deletedAt?.toIso8601String(),
       'imagePath': imagePath,
       'audioPath': audioPath,
       'todos': todos.map((t) => t.toJson()).toList(),
+      'fontFamily': fontFamily,
+      'richText': richText,
     };
   }
 
@@ -157,11 +172,14 @@ class NoteModel {
       isPinned: json['isPinned'] as bool? ?? false,
       isArchived: json['isArchived'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
+      isLocked: json['isLocked'] as bool? ?? false,
       deletedAt: json['deletedAt'] == null
           ? null
           : DateTime.parse(json['deletedAt'] as String),
       imagePath: json['imagePath'] as String?,
       audioPath: json['audioPath'] as String?,
+      fontFamily: json['fontFamily'] as String? ?? 'Inter',
+      richText: json['richText'] as String? ?? '',
       todos: (json['todos'] as List<dynamic>? ?? [])
           .map((e) => TodoItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),

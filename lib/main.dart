@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,11 @@ import 'screens/auth/signup_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/home/favorites_screen.dart';
+import 'screens/home/analytics_dashboard_screen.dart';
+import 'screens/home/recent_activity_screen.dart';
+import 'screens/home/locked_notes_screen.dart';
+import 'screens/home/edit_note_screen.dart';
+import 'screens/home/rich_text_editor_screen.dart';
 import 'screens/home/folders_screen.dart';
 import 'screens/home/calendar_screen.dart';
 import 'screens/home/profile_screen.dart';
@@ -165,6 +171,9 @@ class MindnoteApp extends StatelessWidget {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'Mindnote',
+          localizationsDelegates:
+              FlutterQuillLocalizations.localizationsDelegates,
+          supportedLocales: FlutterQuillLocalizations.supportedLocales,
           theme: _buildTheme(mode),
           initialRoute: '/',
           routes: {
@@ -187,6 +196,11 @@ class MindnoteApp extends StatelessWidget {
             '/settings': (context) => const SettingsScreen(),
             '/trash': (context) => const TrashScreen(),
             '/archive': (context) => const ArchiveScreen(),
+            '/analytics': (context) => const AnalyticsDashboardScreen(),
+            '/recent_activity': (context) => const RecentActivityScreen(),
+            '/locked_notes': (context) => const LockedNotesScreen(),
+            '/edit_note': (context) => const EditNoteScreen(),
+            '/rich_text_editor': (context) => const RichTextEditorScreen(),
           },
         );
       },

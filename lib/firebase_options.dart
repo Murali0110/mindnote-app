@@ -64,7 +64,8 @@ class DefaultFirebaseOptions {
     messagingSenderId: '370776810471',
     projectId: 'mindnote-1e725',
     storageBucket: 'mindnote-1e725.firebasestorage.app',
-    iosClientId: '370776810471-3erfbpfpbkj1u8lu3g22kf8kvf6866hh.apps.googleusercontent.com',
+    iosClientId:
+        '370776810471-3erfbpfpbkj1u8lu3g22kf8kvf6866hh.apps.googleusercontent.com',
     iosBundleId: 'com.example.mindnote',
   );
 
@@ -74,7 +75,8 @@ class DefaultFirebaseOptions {
     messagingSenderId: '370776810471',
     projectId: 'mindnote-1e725',
     storageBucket: 'mindnote-1e725.firebasestorage.app',
-    iosClientId: '370776810471-3erfbpfpbkj1u8lu3g22kf8kvf6866hh.apps.googleusercontent.com',
+    iosClientId:
+        '370776810471-3erfbpfpbkj1u8lu3g22kf8kvf6866hh.apps.googleusercontent.com',
     iosBundleId: 'com.example.mindnote',
   );
 
