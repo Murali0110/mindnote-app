@@ -16,9 +16,7 @@ class TodoItem {
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {'id': id, 'text': text, 'isDone': isDone};
-  }
+  Map<String, dynamic> toJson() => {'id': id, 'text': text, 'isDone': isDone};
 
   factory TodoItem.fromJson(Map<String, dynamic> json) {
     return TodoItem(
@@ -42,6 +40,9 @@ class NoteModel {
   final int iconCode;
   final bool isFavorite;
   final bool isPinned;
+  final bool isArchived;
+  final bool isDeleted;
+  final DateTime? deletedAt;
   final String? imagePath;
   final String? audioPath;
   final List<TodoItem> todos;
@@ -59,6 +60,9 @@ class NoteModel {
     required this.iconCode,
     this.isFavorite = false,
     this.isPinned = false,
+    this.isArchived = false,
+    this.isDeleted = false,
+    this.deletedAt,
     this.imagePath,
     this.audioPath,
     this.todos = const [],
@@ -82,6 +86,10 @@ class NoteModel {
     int? iconCode,
     bool? isFavorite,
     bool? isPinned,
+    bool? isArchived,
+    bool? isDeleted,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
     String? imagePath,
     String? audioPath,
     List<TodoItem>? todos,
@@ -99,6 +107,9 @@ class NoteModel {
       iconCode: iconCode ?? this.iconCode,
       isFavorite: isFavorite ?? this.isFavorite,
       isPinned: isPinned ?? this.isPinned,
+      isArchived: isArchived ?? this.isArchived,
+      isDeleted: isDeleted ?? this.isDeleted,
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       imagePath: imagePath ?? this.imagePath,
       audioPath: audioPath ?? this.audioPath,
       todos: todos ?? this.todos,
@@ -119,6 +130,9 @@ class NoteModel {
       'iconCode': iconCode,
       'isFavorite': isFavorite,
       'isPinned': isPinned,
+      'isArchived': isArchived,
+      'isDeleted': isDeleted,
+      'deletedAt': deletedAt?.toIso8601String(),
       'imagePath': imagePath,
       'audioPath': audioPath,
       'todos': todos.map((t) => t.toJson()).toList(),
@@ -141,10 +155,15 @@ class NoteModel {
       iconCode: json['iconCode'] as int? ?? Icons.note.codePoint,
       isFavorite: json['isFavorite'] as bool? ?? false,
       isPinned: json['isPinned'] as bool? ?? false,
+      isArchived: json['isArchived'] as bool? ?? false,
+      isDeleted: json['isDeleted'] as bool? ?? false,
+      deletedAt: json['deletedAt'] == null
+          ? null
+          : DateTime.parse(json['deletedAt'] as String),
       imagePath: json['imagePath'] as String?,
       audioPath: json['audioPath'] as String?,
       todos: (json['todos'] as List<dynamic>? ?? [])
-          .map((e) => TodoItem.fromJson(e as Map<String, dynamic>))
+          .map((e) => TodoItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
     );
   }

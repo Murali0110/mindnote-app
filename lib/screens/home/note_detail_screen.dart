@@ -60,8 +60,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     final bool? confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Note?'),
-        content: Text('Delete "${note.title}"?'),
+        title: const Text('Move to Trash?'),
+        content: Text(
+          'Move "${note.title}" to Trash? You can restore it later.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -70,7 +72,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            child: const Text(
+              'Move to Trash',
+              style: TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -78,8 +83,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     if (confirm != true || !mounted) return;
 
     final List<NoteModel> notes = await StorageService.loadNotes();
-    notes.removeWhere((n) => n.id == note.id);
-    await StorageService.saveNotes(notes);
+    final int index = notes.indexWhere((n) => n.id == note.id);
+    if (index != -1) {
+      notes[index] = note.copyWith(isDeleted: true, deletedAt: DateTime.now());
+      await StorageService.saveNotes(notes);
+    }
     await NotificationService.cancelReminder(note.id.hashCode.abs() % 100000);
     if (!mounted) return;
     Navigator.pop(context, 'deleted');

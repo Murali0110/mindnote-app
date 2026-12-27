@@ -56,8 +56,11 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  List<NoteModel> get _activeNotes =>
+      _notes.where((n) => !n.isDeleted && !n.isArchived).toList();
+
   List<NoteModel> get _filtered {
-    return _notes.where((n) {
+    return _activeNotes.where((n) {
       final q = _query.toLowerCase();
       final matchSearch =
           n.title.toLowerCase().contains(q) || n.desc.toLowerCase().contains(q);
@@ -70,7 +73,10 @@ class _HomeScreenState extends State<HomeScreen> {
         matchCat = n.category == _category;
       }
       return matchSearch && matchCat;
-    }).toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    }).toList()..sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
   }
 
   Future<void> _toggleMic() async {
@@ -104,8 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final result = await Navigator.pushNamed(context, '/create_note');
     if (!mounted) return;
     if (result is NoteModel) {
-      setState(() => _notes.insert(0, result));
-      await StorageService.saveNotes(_notes);
+      await _loadData();
     } else {
       await _loadData();
     }
@@ -175,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               Text(
-                                '${_notes.length} notes saved',
+                                '${_activeNotes.length} notes saved',
                                 style: TextStyle(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontSize: 12,
@@ -329,8 +334,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         itemBuilder: (context, index) {
                           final folder = _folders[index];
                           final count = folder.id == 'favorites'
-                              ? _notes.where((n) => n.isFavorite).length
-                              : _notes
+                              ? _activeNotes.where((n) => n.isFavorite).length
+                              : _activeNotes
                                     .where((n) => n.folderId == folder.id)
                                     .length;
                           return GestureDetector(
@@ -517,18 +522,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         onTap: () async {
-          final result = await Navigator.pushNamed(
-            context,
-            '/note_detail',
-            arguments: note,
-          );
+          await Navigator.pushNamed(context, '/note_detail', arguments: note);
           if (!mounted) return;
-          if (result == 'deleted') {
-            setState(() => _notes.removeWhere((n) => n.id == note.id));
-            await StorageService.saveNotes(_notes);
-          } else {
-            await _loadData();
-          }
+          await _loadData();
         },
       ),
     );
