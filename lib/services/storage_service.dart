@@ -1,10 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/note_model.dart';
 
 class StorageService {
   static const String _notesKey = 'mindnote_notes_v2';
   static const String _foldersKey = 'mindnote_folders_v2';
+
+  static String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  static CollectionReference<Map<String, dynamic>>? _notesRef() {
+    final uid = _uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('notes');
+  }
+
+  static CollectionReference<Map<String, dynamic>>? _foldersRef() {
+    final uid = _uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('folders');
+  }
 
   static List<Foldermodels> get defaultFolders => [
     Foldermodels(
@@ -39,7 +61,8 @@ class StorageService {
     ),
   ];
 
-  static Future<List<NoteModel>> loadNotes() async {
+  // ---------- NOTES ----------
+  static Future<List<NoteModel>> _loadLocalNotes() async {
     final prefs = await SharedPreferences.getInstance();
     final String data = prefs.getString(_notesKey) ?? '';
     if (data.isEmpty) return [];
@@ -50,18 +73,53 @@ class StorageService {
     }
   }
 
-  static Future<void> saveNotes(List<NoteModel> notes) async {
+  static Future<void> _saveLocalNotes(List<NoteModel> notes) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_notesKey, NoteModel.encodeList(notes));
   }
 
-  static Future<List<Foldermodels>> loadFolders() async {
+  static Future<List<NoteModel>> loadNotes() async {
+    final ref = _notesRef();
+    if (ref == null) return _loadLocalNotes();
+    try {
+      final snap = await ref.get();
+      if (snap.docs.isEmpty) {
+        // First time: pazhaya local notes ah cloud ku upload pannu
+        final local = await _loadLocalNotes();
+        if (local.isNotEmpty) await saveNotes(local);
+        return local;
+      }
+      final notes = snap.docs.map((d) => NoteModel.fromJson(d.data())).toList();
+      await _saveLocalNotes(notes);
+      return notes;
+    } catch (_) {
+      return _loadLocalNotes(); // offline na local
+    }
+  }
+
+  static Future<void> saveNotes(List<NoteModel> notes) async {
+    await _saveLocalNotes(notes);
+    final ref = _notesRef();
+    if (ref == null) return;
+    try {
+      final existing = await ref.get();
+      final keepIds = notes.map((n) => n.id).toSet();
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in existing.docs) {
+        if (!keepIds.contains(doc.id)) batch.delete(doc.reference);
+      }
+      for (final note in notes) {
+        batch.set(ref.doc(note.id), note.toJson());
+      }
+      await batch.commit();
+    } catch (_) {}
+  }
+
+  // ---------- FOLDERS ----------
+  static Future<List<Foldermodels>> _loadLocalFolders() async {
     final prefs = await SharedPreferences.getInstance();
     final String data = prefs.getString(_foldersKey) ?? '';
-    if (data.isEmpty) {
-      await saveFolders(defaultFolders);
-      return defaultFolders;
-    }
+    if (data.isEmpty) return defaultFolders;
     try {
       final folders = Foldermodels.decodeList(data);
       return folders.isEmpty ? defaultFolders : folders;
@@ -70,11 +128,50 @@ class StorageService {
     }
   }
 
-  static Future<void> saveFolders(List<Foldermodels> folders) async {
+  static Future<void> _saveLocalFolders(List<Foldermodels> folders) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_foldersKey, Foldermodels.encodeList(folders));
   }
 
+  static Future<List<Foldermodels>> loadFolders() async {
+    final ref = _foldersRef();
+    if (ref == null) return _loadLocalFolders();
+    try {
+      final snap = await ref.get();
+      if (snap.docs.isEmpty) {
+        final local = await _loadLocalFolders();
+        await saveFolders(local);
+        return local;
+      }
+      final folders = snap.docs
+          .map((d) => Foldermodels.fromJson(d.data()))
+          .toList();
+      await _saveLocalFolders(folders);
+      return folders;
+    } catch (_) {
+      return _loadLocalFolders();
+    }
+  }
+
+  static Future<void> saveFolders(List<Foldermodels> folders) async {
+    await _saveLocalFolders(folders);
+    final ref = _foldersRef();
+    if (ref == null) return;
+    try {
+      final existing = await ref.get();
+      final keepIds = folders.map((f) => f.id).toSet();
+      final batch = FirebaseFirestore.instance.batch();
+      for (final doc in existing.docs) {
+        if (!keepIds.contains(doc.id)) batch.delete(doc.reference);
+      }
+      for (final folder in folders) {
+        batch.set(ref.doc(folder.id), folder.toJson());
+      }
+      await batch.commit();
+    } catch (_) {}
+  }
+
+  // ---------- PROFILE (local) ----------
   static Future<String> getUserName() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('user_name') ?? 'Mindnote User';
