@@ -260,6 +260,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: _exportNotes,
                 ),
                 ListTile(
+                  leading: const Icon(
+                    Icons.archive_outlined,
+                    color: Colors.blueGrey,
+                  ),
+                  title: const Text('Archive'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pushNamed(context, '/archive'),
+                ),
+                ListTile(
                   leading: const Icon(Icons.delete_outline, color: Colors.red),
                   title: const Text('Trash'),
                   trailing: const Icon(Icons.chevron_right),

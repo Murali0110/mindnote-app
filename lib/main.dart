@@ -22,6 +22,7 @@ import 'screens/home/search_screen.dart';
 import 'screens/home/settings_screen.dart';
 import 'screens/home/reminders_screen.dart';
 import 'screens/home/trash_screen.dart';
+import 'screens/home/archive_screen.dart';
 import 'screens/overlay/overlay_mini_screen.dart';
 import 'services/notification_service.dart';
 
@@ -185,6 +186,7 @@ class MindnoteApp extends StatelessWidget {
             '/search': (context) => const SearchScreen(),
             '/settings': (context) => const SettingsScreen(),
             '/trash': (context) => const TrashScreen(),
+            '/archive': (context) => const ArchiveScreen(),
           },
         );
       },

@@ -55,6 +55,18 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     );
   }
 
+  Future<void> _archive() async {
+    final NoteModel note = _note!;
+    final List<NoteModel> notes = await StorageService.loadNotes();
+    final int index = notes.indexWhere((n) => n.id == note.id);
+    if (index != -1) {
+      notes[index] = note.copyWith(isArchived: !note.isArchived);
+      await StorageService.saveNotes(notes);
+    }
+    if (!mounted) return;
+    Navigator.pop(context, note.isArchived ? 'unarchived' : 'archived');
+  }
+
   Future<void> _delete() async {
     final NoteModel note = _note!;
     final bool? confirm = await showDialog<bool>(
@@ -128,6 +140,15 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               color: note.isFavorite ? Colors.red : null,
             ),
           ),
+          IconButton(
+            onPressed: _archive,
+            icon: Icon(
+              note.isArchived
+                  ? Icons.unarchive_outlined
+                  : Icons.archive_outlined,
+            ),
+          ),
+
           IconButton(onPressed: _share, icon: const Icon(Icons.share_outlined)),
           IconButton(
             onPressed: _delete,
