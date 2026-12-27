@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "370776810471-qk6m10imka3n7j15a48570jtd7elie7k.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "mindnotecom.example",
+            "certificate_hash": "c32558d81c68081d160817a993ade9608dfee4a0"
+          }
+        },
+        {
           "client_id": "370776810471-0083oin4j17hv13rvftpaqnjobuqj3ik.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -29,6 +37,13 @@
             {
               "client_id": "370776810471-0083oin4j17hv13rvftpaqnjobuqj3ik.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "370776810471-3erfbpfpbkj1u8lu3g22kf8kvf6866hh.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.mindnote"
+              }
             }
           ]
         }
