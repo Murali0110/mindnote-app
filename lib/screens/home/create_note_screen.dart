@@ -238,6 +238,7 @@ class _CreateNoteScreenState extends State<CreateNoteScreen> {
       imagePath: _imagePath,
       audioPath: _audioPath,
       todos: _todos,
+      isPinned: widget.existingNote?.isPinned ?? false,
     );
 
     final List<NoteModel> notes = await StorageService.loadNotes();

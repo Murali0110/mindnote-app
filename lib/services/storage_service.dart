@@ -10,22 +10,18 @@ class StorageService {
 
   static String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
-  static CollectionReference<Map<String, dynamic>>? _notesRef() {
+  static DocumentReference<Map<String, dynamic>>? _userDoc() {
     final uid = _uid;
     if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .collection('notes');
+    return FirebaseFirestore.instance.collection('users').doc(uid);
+  }
+
+  static CollectionReference<Map<String, dynamic>>? _notesRef() {
+    return _userDoc()?.collection('notes');
   }
 
   static CollectionReference<Map<String, dynamic>>? _foldersRef() {
-    final uid = _uid;
-    if (uid == null) return null;
-    return FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .collection('folders');
+    return _userDoc()?.collection('folders');
   }
 
   static List<Foldermodels> get defaultFolders => [
@@ -84,7 +80,6 @@ class StorageService {
     try {
       final snap = await ref.get();
       if (snap.docs.isEmpty) {
-        // First time: pazhaya local notes ah cloud ku upload pannu
         final local = await _loadLocalNotes();
         if (local.isNotEmpty) await saveNotes(local);
         return local;
@@ -93,7 +88,7 @@ class StorageService {
       await _saveLocalNotes(notes);
       return notes;
     } catch (_) {
-      return _loadLocalNotes(); // offline na local
+      return _loadLocalNotes();
     }
   }
 
@@ -171,15 +166,27 @@ class StorageService {
     } catch (_) {}
   }
 
-  // ---------- PROFILE (local) ----------
+  // ---------- PROFILE ----------
   static Future<String> getUserName() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('user_name') ?? 'Mindnote User';
+    final local = prefs.getString('user_name');
+    try {
+      final doc = await _userDoc()?.get();
+      final cloud = doc?.data()?['name'] as String?;
+      if (cloud != null && cloud.isNotEmpty) {
+        await prefs.setString('user_name', cloud);
+        return cloud;
+      }
+    } catch (_) {}
+    return local ?? 'Mindnote User';
   }
 
   static Future<void> setUserName(String name) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_name', name);
+    try {
+      await _userDoc()?.set({'name': name}, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   static Future<String?> getAvatarPath() async {
@@ -194,11 +201,23 @@ class StorageService {
 
   static Future<String> getMotto() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('user_motto') ?? 'Write. Remember. Grow.';
+    final local = prefs.getString('user_motto');
+    try {
+      final doc = await _userDoc()?.get();
+      final cloud = doc?.data()?['motto'] as String?;
+      if (cloud != null && cloud.isNotEmpty) {
+        await prefs.setString('user_motto', cloud);
+        return cloud;
+      }
+    } catch (_) {}
+    return local ?? 'Write. Remember. Grow.';
   }
 
   static Future<void> setMotto(String motto) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_motto', motto);
+    try {
+      await _userDoc()?.set({'motto': motto}, SetOptions(merge: true));
+    } catch (_) {}
   }
 }
